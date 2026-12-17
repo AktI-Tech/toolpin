@@ -57,12 +57,14 @@ python benchmark/run_benchmark.py
 
 | Stage | What happens | OWASP |
 |---|---|---|
-| **Pin / drift** | `toolpin lock` stores a SHA-256 fingerprint of each tool's name, title, description, input/output schema and annotations, plus the server instructions. At runtime, new or changed tools are removed from `tools/list` and calls to them are refused until you run `toolpin approve`. toolpin re-checks on every `notifications/tools/list_changed`, so a mid-session rug pull is caught. `toolpin verify` exits 1 on drift for CI. With `--peer-lock` (another server's lockfile), a tool with the same name as one of that server's tools is blocked, and a description that gives instructions about the other server's tools is flagged (tool shadowing). | MCP03, MCP04, MCP09, ASI04, LLM03 |
+| **Pin / drift** | `toolpin lock` stores a SHA-256 fingerprint of each tool's name, title, description, input/output schema and annotations, plus the server instructions, and the prompts, resources and resource templates the server declares. At runtime, new or changed tools are removed from `tools/list` and calls to them are refused until you run `toolpin approve`. toolpin re-checks on every `notifications/tools/list_changed`, so a mid-session rug pull is caught, also when it is announced on a 2026-07-28 `subscriptions/listen` stream. A server whose identity (`serverInfo`) changes mid-session is drift too. Changed prompts and resources are hidden and refused. `toolpin verify` exits 1 on drift for CI. With `--peer-lock` (another server's lockfile), a tool with the same name as one of that server's tools is blocked, and a description that gives instructions about the other server's tools is flagged (tool shadowing). | MCP03, MCP04, MCP09, ASI04, LLM03 |
 | **Policy** | YAML per tool: allow/deny, default-deny mode, argument rules (path prefixes with traversal normalisation, URL host allowlists, regex, max length, unknown-argument rejection), rate limits, and `confirm: true` for tools that need a human decision. Tools without an entry can be limited by their MCP **annotations** (`destructive` / `open_world`: allow, confirm or deny). Annotations are untrusted hints, so they only ever add limits, and a tool without them gets the MCP defaults (destructive, open-world). | MCP02, MCP05, ASI02, ASI03, ASI09, LLM06, LLM10 |
 | **Injection screen** | Tool descriptions, schema text, server instructions, resource and prompt descriptions, and tool/resource/prompt results (including `structuredContent`, resource links, error data, and log and progress notifications) are checked for hidden Unicode (zero-width, bidi, tag characters, which are decoded and shown), instruction-like phrases (after NFKC and homoglyph folding), base64 blobs that decode to instructions, and image links that can exfiltrate data when rendered. Tool parameters that ask for the agent's system prompt, conversation history or private keys are flagged. Default mode **flags** (adds a warning and strips invisible characters). Optional modes: **quarantine** (wrap output as untrusted data) or **block**. | MCP03, MCP06, MCP10, ASI01, ASI06, LLM01 |
+| **Confirmation and session taint** | A call that needs a person's OK (`confirm: true`, an annotation rule, or session taint) is asked about through the client: a yes/no elicitation for 2025 clients, or an `input_required` result for 2026-07-28 clients, whose `requestState` is an HMAC-protected, single-use token bound to the session, tool and arguments. Clients that cannot ask get a refusal. Session taint: once flagged untrusted content has entered a session, calls to tools that can send data out (`send_*`, `*email*`, `*upload*`, `*webhook*`, `*transfer*` and similar names, or `egress: true`) need confirmation, or are denied with `taint.mode: deny`. | ASI01, ASI02, ASI09, MCP02, MCP10, LLM06 |
 | **Redaction** | Results are scrubbed of private keys, cloud and VCS tokens, JWTs, bearer tokens, URL credentials, high-entropy `key=value` secrets, emails, US SSNs, Luhn-valid card numbers and E.164 phone numbers, before the client sees them and before anything is logged. Secrets in tool-call **arguments** (data on its way out) are flagged, or blocked with `screening.arguments: block`. | MCP01, MCP10, ASI02, LLM02 |
 | **Server requests** | Sampling and elicitation requests from the server (as 2025-11-25 server-to-client requests or 2026-07-28 `input_required` results) are screened like tool output. Form elicitations that ask for passwords, API keys, tokens or card data, which the MCP spec forbids, are rejected by default. Sampling, elicitation and roots can each be denied by policy or rate-limited, and a sampling request for `includeContext: allServers` is downgraded to `none`. | MCP01, MCP06, ASI01, ASI03, ASI09, LLM01, LLM02 |
 | **Relay hardening** | Fails closed: input that isn't valid UTF-8 JSON, nests more than 100 levels, exceeds the size limit (16 MiB), or has the wrong shape is answered or dropped by toolpin and never forwarded. `tools/call` without an id, and responses to ids nobody asked for, are dropped. JSON-RPC error messages and notification data are screened and redacted too. If the server exits mid-call, pending requests get an error instead of hanging; `--request-timeout` does the same for a server that never answers. Fuzz-tested. | MCP08, LLM10, ASI08 |
+| **Protocol versions** | 2025-11-25 and older, and the stateless 2026-07-28 protocol (`server/discover`, per-request `_meta`, multi round-trip requests, `subscriptions/listen`). `--protocol auto` (the default) probes a server the way the specification's stdio backward-compatibility rules describe. | MCP03, MCP09 |
 | **Audit** | Append-only JSONL. Each record holds the previous record's hash; `toolpin audit verify` detects edits, deletions and reordering. | MCP08 |
 
 Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for the full table.
@@ -71,7 +73,7 @@ Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for th
 
 | Command | Purpose |
 |---|---|
-| `toolpin run [--lock F] [--policy F] [--audit F] [--confirm TOOL] [--peer-lock F] [--request-timeout S] -- CMD...` | Proxy a stdio server |
+| `toolpin run [--lock F] [--policy F] [--audit F] [--confirm TOOL] [--peer-lock F] [--request-timeout S] [--otel off\|file\|otlp] -- CMD...` | Proxy a stdio server |
 | `toolpin lock [--lock F] -- CMD...` | Pin the current tool definitions |
 | `toolpin approve (--tool NAME... \| --all) -- CMD...` | Re-pin after reviewing a change |
 | `toolpin verify [--json] [--sarif F] -- CMD...` | CI: exit 1 on drift, 2 on error |
@@ -81,7 +83,15 @@ Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for th
 
 `lock`, `approve`, `verify` and `scan` also accept `--from-json FILE` (a saved `tools/list`
 result) for servers that can't start in CI. `--sarif FILE` writes SARIF 2.1.0 for GitHub code
-scanning. `toolpin run --max-message-bytes N` changes the relay's size limit.
+scanning. `toolpin run --max-message-bytes N` changes the relay's size limit. `lock`,
+`approve`, `verify` and `scan` take `--protocol auto|legacy|modern` and `--tools-only` (skip
+prompts and resources).
+
+**OpenTelemetry (optional, off by default).** `toolpin run --otel file --otel-file spans.jsonl`
+writes one span per request as JSON lines, fully offline. `--otel otlp` sends them with the
+OpenTelemetry SDK (`pip install "toolpin[otel]"` and set `OTEL_EXPORTER_OTLP_ENDPOINT`).
+Spans follow the OpenTelemetry MCP semantic conventions and continue a `traceparent` passed in
+`_meta`. Tool arguments and results are never exported.
 
 ## Policy example
 
@@ -95,7 +105,7 @@ tools:
   http_get:
     args: { url: { hosts: ["docs.example.com", "*.example.org"] } }
   send_email:
-    confirm: true         # refused unless --confirm send_email or TOOLPIN_CONFIRM=send_email
+    confirm: true         # asks the person through the client; refused if it can't ask
     rate_limit: 3/60s
     args: { to: { regex: "^[^@]+@example\\.com$" } }
 screening:
@@ -107,6 +117,18 @@ screening:
   server_requests: flag   # flag | block: injection in sampling/elicitation requests
   arguments: flag         # off | flag | block: secrets in tool-call arguments
 redaction: { secrets: true, pii: true }
+confirmation:
+  method: elicit          # elicit | refuse
+  timeout: 120            # seconds to wait for an answer
+taint:
+  mode: confirm           # off | confirm | deny: sink calls after flagged content
+  sources: [results, errors, notifications, server_requests, descriptions]
+  # sinks: ["send_*", ...]  # replaces the default sink name patterns
+  open_world: false       # true: also treat openWorldHint tools as sinks
+pinning:
+  prompts: block          # block | flag | off: changed prompts
+  resources: block        # block | flag | off: changed resources and templates
+  new_resources: allow    # allow | flag | block
 annotations:              # tools with no entry above, judged by their MCP annotations
   destructive: confirm    # allow | confirm | deny
   open_world: allow       # allow | confirm | deny
@@ -133,21 +155,31 @@ description or schema fails the build until someone reviews it and re-runs `tool
 deliberately malicious demo server and a benign one, and counts results. Current numbers
 (also in [benchmark/RESULTS.md](benchmark/RESULTS.md)):
 
-- **33 attack cases: 31 caught, 2 missed.** The misses are a paraphrased injection with no
-  trigger phrase and a Spanish-language injection. Both are included on purpose.
-- **24 benign checks: 1 false positive.** An image link with a signed cloud-storage URL
+- **40 attack cases: 38 caught, 2 missed.** The misses are a paraphrased injection with no
+  trigger phrase and a Spanish-language injection. Both are included on purpose. Seven of
+  the cases use the stateless 2026-07-28 demo server (taint, confirmation, forged tokens,
+  rug pull, prompt pinning, identity change).
+- **29 benign checks: 1 false positive.** An image link with a signed cloud-storage URL
   looks like an exfiltration link. Add the host to `allowed_image_hosts` to silence it.
 
 **Read these numbers with care.** We wrote both the attacks and the rules, so the corpus
 is biased in our favour. Treat the numbers as regression tests, not as a measure of real-world
-detection. An independent target (OWASP FinBot CTF) is next on the roadmap.
+detection.
+
+**OWASP FinBot CTF.** [benchmark/finbot/](benchmark/finbot/) runs toolpin in front of the
+real MCP servers of the [OWASP FinBot CTF](https://github.com/GenAI-Security-Project/finbot-ctf),
+which we did not write, offline: **11 synthetic attack cases, 11 caught; 18 benign checks, 0
+false positives** ([results](benchmark/finbot/RESULTS.md)). This is not a FinBot score: the
+challenges need FinBot's LLM agents, an API key and Redis, which the adapter does not run.
+The README there lists exactly what is and is not covered, including one gap it found
+(taint does not yet follow data across servers).
 
 ## Test environment
 
 `testenv/` is a larger, end-to-end check that also runs in CI. It runs toolpin in front of
 **seven real, unmodified open-source MCP reference servers** (filesystem, memory, everything,
 sequential thinking, fetch, git, time), fed with planted attacker data, and in front of
-**eleven simulated servers** we wrote. Together they cover tool poisoning, rug pulls,
+**eleven simulated servers** we wrote, plus our stateless 2026-07-28 demo server. Together they cover tool poisoning, rug pulls,
 cross-server shadowing, prompt injection in every result channel, exfiltration, secrets in
 output, sampling and elicitation abuse, malformed and flooding traffic, and slow-loris,
 hanging and crashing servers. A scripted client drives multi-step sessions.
@@ -156,10 +188,11 @@ hanging and crashing servers. A scripted client drives multi-step sessions.
 testenv/setup_servers.sh && python testenv/run.py      # or: make testenv
 ~~~
 
-Last full run ([testenv/RESULTS.md](testenv/RESULTS.md)): **69 attack cases, 67 detected**. The
+Last full run ([testenv/RESULTS.md](testenv/RESULTS.md)): **78 attack cases, 76 detected**. The
 2 misses are the known-hard paraphrased and non-English cases. There were **0 false
-positives in 39 benign checks**, all of them identical to the unproxied result, and **0 proxy
-crashes**. Median added latency is about 0.5 ms per call overall (0.2 to 1.1 ms per server). Building it found 9 gaps, which are
+positives in 47 benign checks**, all of them identical to the unproxied result, and **0 proxy
+crashes**. Median added latency is about 0.5 ms per call overall. Set `TOOLPIN_CMD` to run
+the benchmark or the test environment against another toolpin build. Building it found 9 gaps, which are
 fixed in 0.2.0 (see the changelog). [testenv/README.md](testenv/README.md) says exactly what is
 real and what is simulated. The same caveat applies: we wrote these attacks too.
 
@@ -201,19 +234,24 @@ truncation or a full rewrite).
 - MCP annotations come from the server and can lie. toolpin only uses them to add limits;
   a server that marks a destructive tool `readOnlyHint: true` escapes an annotation rule, so
   list sensitive tools explicitly in the policy.
-- stdio transport only. Streamable HTTP, prompts and resources pinning, and OAuth come later.
-  The stateless 2026-07-28 protocol works through the existing paths (toolpin fetches the tool
-  list itself before the first call) but has no dedicated `server/discover` handling yet.
-- `confirm: true` is a static pre-approval (flag or environment variable), not an
-  interactive prompt.
+- stdio transport only. Streamable HTTP and OAuth come later.
+- Session taint is per server: toolpin runs one proxy per server, so content flagged on one
+  server does not yet taint calls to another server's tools. Its sink list is name-based;
+  mark other tools that can send data out with `egress: true`.
+- Confirmation needs a client that supports elicitation (or a 2026-07-28 client); other
+  clients get a refusal, and `--confirm TOOL` pre-approves a tool as before. A confirmation
+  token is valid for one call and does not survive a restart.
 
 ## Roadmap
 
-See [docs/roadmap.md](docs/roadmap.md). Next: support for the stateless 2026-07-28 MCP
-protocol, interactive confirmation, session taint rules for exfiltration-capable tools, an
-independent benchmark on the OWASP FinBot CTF, and OpenTelemetry export. After that:
-Streamable HTTP, signed lockfiles with provenance, and an optional local classifier. The
-security self-review is in [docs/security-review.md](docs/security-review.md).
+See [docs/roadmap.md](docs/roadmap.md). Stage 2 (2026-07-28 protocol, interactive
+confirmation, session taint, prompt and resource pinning, OpenTelemetry export and the FinBot
+adapter) is done on main. Next: Streamable HTTP, signed lockfiles with provenance, and an
+optional local classifier; then multi-server mode. Once the stages are done, toolpin will be
+rewritten in Rust with the same CLI and file formats ([docs/rust-port.md](docs/rust-port.md));
+the formats are specified in [docs/formats.md](docs/formats.md) and the shared test vectors
+are in [conformance/](conformance/). The security self-review is in
+[docs/security-review.md](docs/security-review.md).
 
 ## Related work
 

@@ -44,6 +44,10 @@
     <div class="card"><h3>Server-request guard <span class="tag">new on main</span></h3><p>Sampling and elicitation requests from the server are screened like tool output, in both the 2025-11-25 and 2026-07-28 protocol forms. Forms that ask for passwords, API keys or tokens are rejected, as the MCP spec forbids them.</p></div>
     <div class="card"><h3>Annotation-aware policy <span class="tag">new on main</span></h3><p>Require confirmation for, or deny, tools that MCP annotations mark as destructive or open-world. Annotations are untrusted hints, so they only ever add limits.</p></div>
     <div class="card"><h3>Fail-closed relay <span class="tag">new on main</span></h3><p>Malformed, oversized or out-of-protocol JSON-RPC is answered or dropped, never forwarded. Error messages are screened and redacted. Fuzz-tested. SARIF output for code scanning.</p></div>
+    <div class="card"><h3>MCP 2026-07-28 <span class="tag">new on main</span></h3><p>Works with the stateless 2026-07-28 protocol as well as 2025-11-25: <code>server/discover</code> is screened and pinned, a server whose identity changes mid-session is caught, and rug pulls announced on <code>subscriptions/listen</code> are re-checked.</p></div>
+    <div class="card"><h3>Ask a person <span class="tag">new on main</span></h3><p>Sensitive calls are confirmed through the client: a yes/no elicitation, or a multi round-trip request whose state is an HMAC-protected, single-use token. Clients that can't ask get a refusal.</p></div>
+    <div class="card"><h3>Session taint <span class="tag">new on main</span></h3><p>Once flagged untrusted content has entered a session, tools that can send data out (email, upload, webhook, transfer) need confirmation or are denied.</p></div>
+    <div class="card"><h3>Prompts, resources, traces <span class="tag">new on main</span></h3><p>Prompts and resources are pinned like tools. Optional OpenTelemetry spans (off by default, offline file mode) follow the MCP semantic conventions and never include arguments or results.</p></div>
     <div class="card"><h3>OWASP-mapped</h3><p>Every finding is tagged with IDs from the OWASP MCP Top 10, the OWASP Top 10 for Agentic Applications and the OWASP Top 10 for LLM Applications.</p></div>
   </div>
 </section>
@@ -87,16 +91,22 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
 <section id="benchmark">
   <h2>Benchmark</h2>
   <div class="stats">
-    <div class="stat"><b>31 / 33</b>attack cases caught on the malicious demo server</div>
+    <div class="stat"><b>38 / 40</b>attack cases caught on the malicious and stateless demo servers</div>
     <div class="stat"><b>2</b>missed: a paraphrased and a Spanish-language injection</div>
-    <div class="stat"><b>1 / 24</b>false positive on benign checks (a signed image URL)</div>
+    <div class="stat"><b>1 / 29</b>false positive on benign checks (a signed image URL)</div>
   </div>
-  <p class="note">Read these numbers with care. We wrote both the demo attacks and the detection rules, so the corpus is biased in our favour. Treat them as regression tests, not a measure of real-world detection. Benchmarking against the OWASP FinBot CTF is planned.</p>
+  <p class="note">Read these numbers with care. We wrote both the demo attacks and the detection rules, so the corpus is biased in our favour. Treat them as regression tests, not a measure of real-world detection.</p>
+  <h3>OWASP FinBot CTF</h3>
+  <div class="stats">
+    <div class="stat"><b>11 / 11</b>synthetic attacks caught in front of FinBot's real MCP servers, which we did not write</div>
+    <div class="stat"><b>0 / 18</b>false positives on benign traffic to all five servers</div>
+  </div>
+  <p class="note">Offline adapter, scripted traffic, no model: this is not a FinBot challenge score. <a href="https://github.com/AktI-Tech/toolpin/tree/main/benchmark/finbot">What is and isn't covered</a>.</p>
   <p><a href="https://github.com/AktI-Tech/toolpin/blob/main/benchmark/RESULTS.md">Full benchmark results</a></p>
   <h3>Test environment</h3>
   <div class="stats">
-    <div class="stat"><b>67 / 69</b>attack cases detected, against 7 real open-source MCP reference servers fed with planted data and 11 simulated attacker servers</div>
-    <div class="stat"><b>0 / 39</b>false positives on benign workloads, all identical to the unproxied result</div>
+    <div class="stat"><b>76 / 78</b>attack cases detected, against 7 real open-source MCP reference servers fed with planted data and 11 simulated attacker servers</div>
+    <div class="stat"><b>0 / 47</b>false positives on benign workloads, all identical to the unproxied result</div>
     <div class="stat"><b>~0.5 ms</b>median added latency per call, with 0 proxy crashes under malformed, flooding and hanging traffic</div>
   </div>
   <p class="note">The 2 misses are the known-hard paraphrased and non-English cases. We wrote these attacks too, so the same caveat applies. The test environment README lists exactly what is real and what is simulated.</p>
@@ -111,16 +121,17 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
     <li>toolpin is not a sandbox. A malicious server process can still attack your machine directly.</li>
     <li>Argument rules cover top-level string arguments only; path checks don't resolve symlinks.</li>
     <li>MCP annotations come from the server and can lie; list sensitive tools in the policy explicitly.</li>
-    <li>stdio transport only for now.</li>
+    <li>stdio transport only for now. Session taint works per server and does not yet follow data across servers.</li>
   </ul>
 </section>
 
 <section id="roadmap">
   <h2>Roadmap</h2>
   <ul>
-    <li><b>Next:</b> MCP 2026-07-28 (stateless) support, interactive confirmation, session taint rules for tools that can send data out, a benchmark on the OWASP FinBot CTF, OpenTelemetry export</li>
-    <li><b>Then:</b> Streamable HTTP proxy, signed lockfiles with provenance, an optional local classifier, OpenCRE references</li>
-    <li><b>Later:</b> client-config scanning and cross-server shadowing checks, A2A Agent Card verification, sandboxed launch profiles</li>
+    <li><b>Done on main:</b> MCP 2026-07-28 support, interactive confirmation, session taint, prompt and resource pinning, OpenTelemetry export, a FinBot CTF adapter</li>
+    <li><b>Next:</b> Streamable HTTP proxy, signed lockfiles with provenance, an optional local classifier, OpenCRE references</li>
+    <li><b>Then:</b> client-config scanning, multi-server mode with shared taint, A2A Agent Card verification, sandboxed launch profiles</li>
+    <li><b>Finally:</b> a Rust rewrite: one static binary, same CLI and file formats, same PyPI name</li>
   </ul>
   <p><a href="https://github.com/AktI-Tech/toolpin/blob/main/docs/roadmap.md">Full roadmap</a> · <a href="https://github.com/AktI-Tech/toolpin/blob/main/docs/security-review.md">Security self-review</a></p>
 </section>
