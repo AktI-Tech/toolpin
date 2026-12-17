@@ -9,6 +9,8 @@ import subprocess
 import threading
 from typing import Any
 
+from toolpin import __version__
+
 PROTOCOL_VERSION = "2025-06-18"
 
 
@@ -111,7 +113,7 @@ class StdioClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "toolpin", "version": "0.1.0"},
+                "clientInfo": {"name": "toolpin", "version": __version__},
             },
         )
         self.server_info = res.get("serverInfo", {})

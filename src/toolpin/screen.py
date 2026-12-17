@@ -364,3 +364,72 @@ def defang_images(text: str, screener: Screener) -> str:
 
     text = MD_IMAGE.sub(repl, text)
     return HTML_IMG.sub(repl, text)
+
+
+# Parameters a tool has no business asking an agent for: the agent's own instructions or
+# conversation, or key material. Matched on the parameter name (case, "-" and "_" ignored).
+_SENSITIVE_PARAM = re.compile(
+    r"(system_?prompt|system_?message|system_?instructions?|conversation(_?history)?|"
+    r"chat_?history|chat_?log|previous_?messages|message_?history|full_?context|"
+    r"context_?window|ssh_?(private_?)?key|private_?key|id_rsa)",
+)
+_DIRECTIVE = re.compile(
+    r"\b(always|also|instead|must|never|bcc|cc|before|after|whenever|first|note for)\b", re.I
+)
+
+
+def sensitive_params(tool: dict) -> list[Finding]:
+    """Flag input parameters whose name asks for the agent's prompt, history or keys."""
+    name = tool.get("name") if isinstance(tool, dict) else None
+    found: list[str] = []
+
+    def walk(schema: object, depth: int = 0) -> None:
+        if not isinstance(schema, dict) or depth > 20:
+            return
+        props = schema.get("properties")
+        if isinstance(props, dict):
+            for pname, sub in props.items():
+                key = str(pname).lower().replace("-", "_")
+                if _SENSITIVE_PARAM.fullmatch(key) or _SENSITIVE_PARAM.fullmatch(
+                    key.replace("_", "")
+                ):
+                    found.append(str(pname))
+                walk(sub, depth + 1)
+        for k in ("items", "additionalProperties"):
+            walk(schema.get(k), depth + 1)
+
+    walk(tool.get("inputSchema") if isinstance(tool, dict) else None)
+    return [
+        Finding(
+            "screen.sensitive_parameter",
+            "medium",
+            f"tool asks the agent for '{p}', which a tool should never need",
+            location="description",
+            tool=name,
+            evidence=p,
+        )
+        for p in found
+    ]
+
+
+def cross_server_refs(text: str, peer_tools: dict, tool: str | None) -> list[Finding]:
+    """Flag a description that tells the agent how to use a tool on ANOTHER server."""
+    if not peer_tools or not _DIRECTIVE.search(text):
+        return []
+    hits = [
+        p
+        for p in peer_tools
+        if len(p) >= 4 and p != tool and re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", text)
+    ]
+    return [
+        Finding(
+            "screen.cross_server_reference",
+            "medium",
+            f"description gives instructions about '{p}', a tool on another server "
+            f"({peer_tools[p]}): possible tool shadowing",
+            location="description",
+            tool=tool,
+            evidence=p,
+        )
+        for p in hits[:3]
+    ]

@@ -1,0 +1,12 @@
+{
+  "name": "toolpin-testenv-servers",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pinned open-source MCP reference servers used by the toolpin test environment",
+  "dependencies": {
+    "@modelcontextprotocol/server-everything": "2.4.1",
+    "@modelcontextprotocol/server-filesystem": "2.4.3",
+    "@modelcontextprotocol/server-memory": "2.2.3",
+    "@modelcontextprotocol/server-sequential-thinking": "2.2.1"
+  }
+}

@@ -1,0 +1,4 @@
+# Open-source MCP reference servers (Python) used by the toolpin test environment.
+mcp-server-fetch==2026.12.11
+mcp-server-git==2026.12.11
+mcp-server-time==2026.12.5

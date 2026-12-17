@@ -87,6 +87,9 @@ class Policy:
     screen_server_requests: str = "flag"
     server_requests: dict[str, str] = field(default_factory=dict)
     sensitive_forms: str = "block"
+    server_request_rate: tuple[int, float] | None = None  # per kind, e.g. 20/60s
+    # Secrets in tool-call arguments (data leaving through a call): off | flag | block.
+    screen_arguments: str = "flag"
 
     def __post_init__(self) -> None:
         self._calls: dict[str, deque[float]] = {}
@@ -131,9 +134,14 @@ class Policy:
         if not isinstance(ann, dict) or set(ann) - {"destructive", "open_world"}:
             raise PolicyError("annotations: allowed keys are 'destructive' and 'open_world'")
         sreq = data.get("server_requests") or {}
-        if not isinstance(sreq, dict) or set(sreq) - {*SERVER_REQUEST_KINDS, "sensitive_forms"}:
+        if not isinstance(sreq, dict) or set(sreq) - {
+            *SERVER_REQUEST_KINDS,
+            "sensitive_forms",
+            "rate_limit",
+        }:
             raise PolicyError(
-                "server_requests: allowed keys are sampling, elicitation, roots, sensitive_forms"
+                "server_requests: allowed keys are sampling, elicitation, roots, "
+                "sensitive_forms, rate_limit"
             )
         pol = cls(
             default_allow=default == "allow",
@@ -150,7 +158,11 @@ class Policy:
             screen_server_requests=str(scr.get("server_requests", "flag")),
             server_requests={k: str(sreq.get(k, "allow")) for k in SERVER_REQUEST_KINDS},
             sensitive_forms=str(sreq.get("sensitive_forms", "block")),
+            server_request_rate=parse_rate(sreq["rate_limit"]) if sreq.get("rate_limit") else None,
+            screen_arguments=str(scr.get("arguments", "flag")),
         )
+        if pol.screen_arguments not in ("off", "flag", "block"):
+            raise PolicyError("screening.arguments must be one of ('off', 'flag', 'block')")
         for key in ("annotation_destructive", "annotation_open_world"):
             if getattr(pol, key) not in ANNOTATION_MODES:
                 raise PolicyError(f"annotations values must be one of {ANNOTATION_MODES}")
@@ -179,6 +191,21 @@ class Policy:
     def is_tool_allowed(self, name: str) -> bool:
         rule = self.tools.get(name)
         return rule.allow if rule else self.default_allow
+
+    def server_request_rate_ok(self, kind: str) -> bool:
+        """Count one server request of this kind; False once over the rate limit."""
+        if self.server_request_rate is None:
+            return True
+        limit, window = self.server_request_rate
+        now = time.monotonic()
+        with self._lock:
+            q = self._calls.setdefault(f"server_request:{kind}", deque())
+            while q and now - q[0] > window:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            return True
 
     def server_request_allowed(self, kind: str) -> bool:
         return self.server_requests.get(kind, "allow") == "allow"

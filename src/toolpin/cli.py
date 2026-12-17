@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 
 from toolpin import __version__, audit, owasp
-from toolpin.findings import at_least
+from toolpin.findings import Finding, at_least
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_tools
 from toolpin.policy import Policy, PolicyError
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
 from toolpin.sarif import write_sarif
-from toolpin.screen import Screener
+from toolpin.screen import Screener, cross_server_refs, sensitive_params
 
 DEFAULT_LOCK = "toolpin.lock"
 
@@ -65,8 +65,21 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         audit_path=args.audit,
         verbose=args.verbose,
         max_message_bytes=args.max_message_bytes,
+        peer_tools=_peer_tools(args.peer_lock),
+        request_timeout=args.request_timeout,
     )
     return Proxy(cfg).run()
+
+
+def _peer_tools(paths: list[str] | None) -> dict[str, str]:
+    """Tool name -> server name for the tools pinned in other servers' lockfiles."""
+    out: dict[str, str] = {}
+    for p in paths or []:
+        lk = read_lock(p)
+        server = (lk.get("server") or {}).get("name") or Path(p).name
+        for name in lk.get("tools") or {}:
+            out.setdefault(name, str(server))
+    return out
 
 
 def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
@@ -131,8 +144,23 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
     fs = []
     if instructions:
         fs += scr.screen(instructions, "instructions")
+    peers = _peer_tools(args.peer_lock)
     for t in tools:
-        fs += scr.screen(_tool_text(t), "description", t.get("name"))
+        name = t.get("name")
+        fs += scr.screen(_tool_text(t), "description", name)
+        fs += sensitive_params(t)
+        fs += cross_server_refs(_tool_text(t), peers, name)
+        if name in peers:
+            fs.append(
+                Finding(
+                    "pin.shadowed_tool",
+                    "high",
+                    f"tool '{name}' has the same name as a tool on another server "
+                    f"({peers[name]}); possible tool shadowing",
+                    location="description",
+                    tool=name,
+                )
+            )
     if args.sarif:
         write_sarif(args.sarif, fs, args.lock, "scan")
     if args.json:
@@ -200,6 +228,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_MESSAGE_BYTES,
         help="drop JSON-RPC lines larger than this (default 16 MiB)",
     )
+    r.add_argument(
+        "--peer-lock",
+        action="append",
+        metavar="LOCK",
+        help="lockfile of another server the agent also uses; same-name tools are blocked "
+        "and descriptions that give instructions about its tools are flagged (repeatable)",
+    )
+    r.add_argument(
+        "--request-timeout",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="answer the client with an error if the server has not replied in time (0 = off)",
+    )
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
 
@@ -223,6 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
     server_opts(sc)
     sc.add_argument("--json", action="store_true")
     sc.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
+    sc.add_argument("--peer-lock", action="append", metavar="LOCK", help="check for tool shadowing")
     sc.set_defaults(func=cmd_scan)
 
     au = sub.add_parser("audit", help="audit log tools")
