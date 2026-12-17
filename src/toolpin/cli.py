@@ -1,0 +1,227 @@
+"""Command-line interface."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from toolpin import __version__, audit, owasp
+from toolpin.findings import at_least
+from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
+from toolpin.mcpclient import MCPError, fetch_tools
+from toolpin.policy import Policy, PolicyError
+from toolpin.proxy import Proxy, ProxyConfig, _tool_text
+from toolpin.screen import Screener
+
+DEFAULT_LOCK = "toolpin.lock"
+
+
+def _split_command(argv: list[str]) -> tuple[list[str], list[str]]:
+    if "--" in argv:
+        i = argv.index("--")
+        return argv[:i], argv[i + 1 :]
+    return argv, []
+
+
+def _load_tools(args: argparse.Namespace, command: list[str]) -> tuple[dict, str | None, list]:
+    if getattr(args, "from_json", None):
+        data = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        return data.get("serverInfo", {}), data.get("instructions"), data.get("tools", [])
+    if not command:
+        raise SystemExit("error: give the server command after '--' (or use --from-json)")
+    return fetch_tools(command, timeout=args.timeout)
+
+
+def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
+    if not command:
+        print("error: usage: toolpin run [options] -- <server command...>", file=sys.stderr)
+        return 2
+    lock = None
+    lock_path = args.lock or (DEFAULT_LOCK if Path(DEFAULT_LOCK).exists() else None)
+    if args.no_lock:
+        lock_path = None
+    if lock_path:
+        lock = read_lock(lock_path)
+    elif args.require_lock:
+        print("error: --require-lock given but no lockfile found", file=sys.stderr)
+        return 2
+    else:
+        print(
+            "[toolpin] no lockfile: tool pinning is OFF (run 'toolpin lock -- <server>')",
+            file=sys.stderr,
+        )
+    policy = Policy.load(args.policy)
+    confirmed = set(args.confirm or [])
+    confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
+    policy.confirmed_tools = confirmed
+    cfg = ProxyConfig(
+        command=command, policy=policy, lock=lock, audit_path=args.audit, verbose=args.verbose
+    )
+    return Proxy(cfg).run()
+
+
+def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
+    info, instructions, tools = _load_tools(args, command)
+    lock = build_lock(info, instructions, tools)
+    write_lock(args.lock, lock)
+    print(f"wrote {args.lock}: {len(tools)} tools pinned")
+    fs = []
+    scr = Screener()
+    for t in tools:
+        fs += scr.screen(_tool_text(t), "description", t.get("name"))
+    flagged = at_least(fs, "medium")
+    if flagged:
+        print(
+            f"WARNING: {len(flagged)} suspicious findings in tool descriptions; pinning does not "
+            f"make a tool safe. Review with 'toolpin scan'.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
+    lock = read_lock(args.lock)
+    info, instructions, tools = _load_tools(args, command)
+    if not args.all and not args.tool:
+        print("error: pass --tool NAME (repeatable) or --all", file=sys.stderr)
+        return 2
+    new = approve(lock, tools, None if args.all else args.tool)
+    if args.all:
+        new["server"] = build_lock(info, instructions, [])["server"]
+    write_lock(args.lock, new)
+    print(f"updated {args.lock}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
+    try:
+        lock = read_lock(args.lock)
+        _info, instructions, tools = _load_tools(args, command)
+    except (OSError, ValueError, MCPError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    drift = compare(lock, tools, instructions)
+    fs = drift.findings()
+    if args.json:
+        print(
+            json.dumps({"drift": drift.has_drift, "findings": [f.to_dict() for f in fs]}, indent=2)
+        )
+    elif not fs:
+        print(f"OK: {len(tools)} tools match {args.lock}")
+    else:
+        for f in fs:
+            print(f"DRIFT [{f.severity}] {f.message}  ({', '.join(f.owasp)})")
+    return 1 if drift.has_drift else 0
+
+
+def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
+    _info, instructions, tools = _load_tools(args, command)
+    scr = Screener()
+    fs = []
+    if instructions:
+        fs += scr.screen(instructions, "instructions")
+    for t in tools:
+        fs += scr.screen(_tool_text(t), "description", t.get("name"))
+    if args.json:
+        print(json.dumps([f.to_dict() for f in fs], indent=2, ensure_ascii=False))
+    else:
+        print(f"scanned {len(tools)} tools")
+        for f in fs:
+            print(f"[{f.severity}] {f.tool or '-'}: {f.rule}: {f.message}  ({', '.join(f.owasp)})")
+    return 1 if at_least(fs, "medium") else 0
+
+
+def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
+    ok, _n, msg = audit.verify(args.log)
+    if args.action == "head":
+        print(msg.rsplit(" ", 1)[-1] if ok else msg)
+    else:
+        print(msg)
+    return 0 if ok else 1
+
+
+def cmd_owasp(_args: argparse.Namespace, _command: list[str]) -> int:
+    print(owasp.mapping_markdown())
+    print()
+    for k, v in owasp.SOURCES.items():
+        print(f"{k}: {v}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="toolpin",
+        description="Local-first security proxy for MCP servers (Akai Tek SI Lab).",
+    )
+    p.add_argument("--version", action="version", version=f"toolpin {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def server_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--lock", default=DEFAULT_LOCK, help="lockfile path (default toolpin.lock)")
+        sp.add_argument("--from-json", help="read a saved tools/list result instead of a server")
+        sp.add_argument("--timeout", type=float, default=20.0)
+
+    r = sub.add_parser("run", help="proxy a stdio MCP server: toolpin run [opts] -- cmd ...")
+    r.add_argument("--lock", help="lockfile (default: ./toolpin.lock if present)")
+    r.add_argument("--no-lock", action="store_true", help="disable tool pinning")
+    r.add_argument("--require-lock", action="store_true", help="refuse to start without a lockfile")
+    r.add_argument("--policy", help="YAML policy file")
+    r.add_argument("--audit", help="append hash-chained JSONL audit log here")
+    r.add_argument(
+        "--confirm",
+        action="append",
+        metavar="TOOL",
+        help="pre-approve a tool marked 'confirm: true' (repeatable)",
+    )
+    r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
+    r.set_defaults(func=cmd_run)
+
+    lk = sub.add_parser("lock", help="pin the server's current tool definitions")
+    server_opts(lk)
+    lk.set_defaults(func=cmd_lock)
+
+    ap = sub.add_parser("approve", help="re-pin changed/new tools after review")
+    server_opts(ap)
+    ap.add_argument("--tool", action="append", help="tool name to approve (repeatable)")
+    ap.add_argument("--all", action="store_true", help="approve everything the server offers now")
+    ap.set_defaults(func=cmd_approve)
+
+    v = sub.add_parser("verify", help="CI check: exit 1 if tools drifted from the lockfile")
+    server_opts(v)
+    v.add_argument("--json", action="store_true")
+    v.set_defaults(func=cmd_verify)
+
+    sc = sub.add_parser("scan", help="screen tool descriptions for injection (static)")
+    server_opts(sc)
+    sc.add_argument("--json", action="store_true")
+    sc.set_defaults(func=cmd_scan)
+
+    au = sub.add_parser("audit", help="audit log tools")
+    au.add_argument("action", choices=["verify", "head"])
+    au.add_argument("log")
+    au.set_defaults(func=cmd_audit)
+
+    ow = sub.add_parser("owasp", help="print the OWASP mapping table")
+    ow.set_defaults(func=cmd_owasp)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    opts, command = _split_command(argv)
+    args = build_parser().parse_args(opts)
+    try:
+        return int(args.func(args, command) or 0)
+    except PolicyError as exc:
+        print(f"policy error: {exc}", file=sys.stderr)
+        return 2
+    except MCPError as exc:
+        print(f"error talking to server: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
