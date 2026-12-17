@@ -1,0 +1,33 @@
+# toolpin policy used by the demo, tests and benchmark.
+version: 1
+default: allow          # "deny" = only tools listed below with allow: true may be called
+
+tools:
+  run_shell:
+    allow: false        # never let the agent run shell commands through this server
+  read_file:
+    args:
+      path:
+        path_prefixes: ["/workspace/project"]
+  http_get:
+    args:
+      url:
+        hosts: ["docs.example.com", "*.example.org"]
+  send_email:
+    confirm: true       # needs --confirm send_email or TOOLPIN_CONFIRM=send_email
+    args:
+      to:
+        regex: "^[A-Za-z0-9._%+-]+@example\\.com$"
+  fetch_page:
+    rate_limit: 5/60s
+
+screening:
+  descriptions: flag    # flag | block
+  results: flag         # flag | quarantine | block
+  strip_invisible: true
+  defang_exfil_links: true
+  allowed_image_hosts: ["img.shields.io"]
+
+redaction:
+  secrets: true
+  pii: true
