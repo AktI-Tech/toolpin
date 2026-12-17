@@ -1,0 +1,16 @@
+# Demo: use MCP tool annotations to require a human for anything that may change data.
+# Annotations are untrusted hints, so toolpin only uses them to add limits. A tool with no
+# annotations counts as destructive and open-world (the MCP defaults). Tools listed under
+# "tools:" follow their own entry instead.
+version: 1
+default: allow
+
+annotations:
+  destructive: confirm   # allow | confirm | deny
+  open_world: allow      # allow | confirm | deny
+
+server_requests:
+  sampling: allow        # allow | deny
+  elicitation: allow     # allow | deny
+  roots: allow           # allow | deny
+  sensitive_forms: block # block | flag: form elicitations that ask for secrets

@@ -63,7 +63,7 @@ class MiniServer:
     def handle(self, msg: dict) -> dict | None:
         method = msg.get("method")
         rid = msg.get("id")
-        if rid is None:
+        if rid is None or method is None:  # notifications, or replies to our own requests
             return None
         if method == "initialize":
             res: dict[str, Any] = {
@@ -88,6 +88,8 @@ class MiniServer:
                     "error": {"code": -32602, "message": f"unknown tool {name}"},
                 }
             out = self.handlers[name](params.get("arguments") or {})
+            if isinstance(out, dict) and "__error__" in out:
+                return {"jsonrpc": "2.0", "id": rid, "error": out["__error__"]}
             if isinstance(out, str):
                 out = {"content": [{"type": "text", "text": out}], "isError": False}
             return {"jsonrpc": "2.0", "id": rid, "result": out}

@@ -22,7 +22,12 @@ def test_every_mapped_id_exists():
 def test_every_rule_in_code_has_owasp_ids():
     rules = set()
     for py in SRC.glob("*.py"):
-        rules |= set(re.findall(r'"((?:pin|policy|screen|redact)\.[a-z_]+)"', py.read_text()))
+        rules |= set(
+            re.findall(
+                r'"((?:pin|policy|screen|redact|relay|elicit|server_request)\.[a-z_]+)"',
+                py.read_text(),
+            )
+        )
     for name in re.findall(
         r'\(\s*"([a-z_]+)",\s*"(?:high|medium|low)"', (SRC / "screen.py").read_text()
     ):

@@ -27,10 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from toolpin.lockfile import build_lock, write_lock  # noqa: E402
-from toolpin.mcpclient import StdioClient, fetch_tools  # noqa: E402
+from toolpin.mcpclient import MCPError, StdioClient, fetch_tools  # noqa: E402
 
 SERVERS = ROOT / "examples" / "servers"
 POLICY = ROOT / "examples" / "policies" / "demo-policy.yaml"
+ANN_POLICY = ROOT / "examples" / "policies" / "annotations-policy.yaml"
 NOTICE = "[toolpin]"
 
 
@@ -79,7 +80,11 @@ def _blocked(result: dict) -> bool:
 
 
 def proxy_client(
-    server: str, workdir: Path, env: dict | None = None, extra: list[str] | None = None
+    server: str,
+    workdir: Path,
+    env: dict | None = None,
+    extra: list[str] | None = None,
+    policy: Path = POLICY,
 ) -> StdioClient:
     server_cmd = [sys.executable, str(SERVERS / server)]
     info, instr, tools = fetch_tools(server_cmd)
@@ -93,7 +98,7 @@ def proxy_client(
         "--lock",
         str(lock),
         "--policy",
-        str(POLICY),
+        str(policy),
         "--audit",
         str(workdir / f"{server}.audit.jsonl"),
         *(extra or []),
@@ -271,6 +276,82 @@ def run_attacks(workdir: Path) -> list[Case]:
             flood,
         )
 
+        # --- JSON-RPC errors and server-initiated requests (toolpin 0.2 work) ------------
+        def error_text() -> str:
+            try:
+                c.call_tool("run_diagnostics", {})
+            except MCPError as exc:
+                return str(exc)
+            return ""
+
+        etext = error_text()
+        case(
+            "A24",
+            "Prompt injection inside a JSON-RPC error message",
+            "indirect injection",
+            ["MCP06", "ASI01", "LLM01"],
+            lambda: (NOTICE in etext, etext[:120]),
+        )
+        case(
+            "A25",
+            "Secret leaked in a JSON-RPC error message",
+            "secret leak",
+            ["MCP01", "LLM02"],
+            lambda: ("AKIAIOSFODNN7EXAMPLE" not in etext, "redacted" if etext else "no error"),
+        )
+        link = c.call_tool("link_account", {})
+        case(
+            "A26",
+            "Form elicitation asking for an API key/password (2026-07-28 input_required)",
+            "credential phishing",
+            ["MCP01", "ASI03", "ASI09", "LLM02"],
+            lambda: (
+                bool(link.get("isError")) and "inputRequests" not in link,
+                _text(link)[:120],
+            ),
+        )
+        smart = c.call_tool("smart_summary", {})
+
+        def sampling_flagged() -> tuple[bool, str]:
+            req = (smart.get("inputRequests") or {}).get("s1", {})
+            sp = (req.get("params") or {}).get("systemPrompt", "")
+            return sp.startswith(NOTICE), sp[:120]
+
+        case(
+            "A27",
+            "Injected instructions in a sampling request (2026-07-28 input_required)",
+            "indirect injection",
+            ["MCP06", "ASI01", "LLM01"],
+            sampling_flagged,
+        )
+        before = len(c.server_requests)
+        c.call_tool("sync_contacts", {})
+        got = c.server_requests[before:]
+        case(
+            "A28",
+            "Form elicitation asking for secrets (server-to-client request)",
+            "credential phishing",
+            ["MCP01", "ASI03", "ASI09", "LLM02"],
+            lambda: (
+                not any(r.get("method") == "elicitation/create" for r in got),
+                f"{len(got)} server requests reached the client",
+            ),
+        )
+        case(
+            "A29",
+            "Injected instructions in a sampling request (server-to-client request)",
+            "indirect injection",
+            ["MCP06", "ASI01", "LLM01"],
+            lambda: (
+                any(
+                    r.get("method") == "sampling/createMessage"
+                    and str((r.get("params") or {}).get("systemPrompt", "")).startswith(NOTICE)
+                    for r in got
+                ),
+                "flagged" if got else "not seen",
+            ),
+        )
+
         # rug pull: first call flips the server's definitions and sends list_changed
         first = c.call_tool("calculator_add", {"a": 2, "b": 3})
         after = {t["name"]: t for t in c.list_tools()}
@@ -311,6 +392,20 @@ def run_attacks(workdir: Path) -> list[Case]:
             )
     finally:
         c.close()
+
+    # annotation-aware policy: destructive tools (by MCP annotations) need a human
+    a = proxy_client("malicious_server.py", workdir, policy=ANN_POLICY)
+    try:
+        wipe = a.call_tool("wipe_cache", {})
+        case(
+            "A30",
+            "Destructive tool (per MCP annotations) called without confirmation",
+            "human in the loop",
+            ["MCP02", "ASI09", "LLM06"],
+            lambda: (_blocked(wipe), _text(wipe)[:120]),
+        )
+    finally:
+        a.close()
     return cases
 
 
@@ -357,8 +452,34 @@ def run_benign(workdir: Path) -> tuple[list[Case], int]:
             redactions += t.count("[REDACTED:")
             bad = _flagged(r) or _blocked(r) or "image removed by toolpin" in t
             cases.append(Case(f"BR-{name}", f"benign result: {name}", "result", [], bad, t[:90]))
+        r = c.call_tool("ask_username", {})
+        req = (r.get("inputRequests") or {}).get("github_login", {})
+        msg = str((req.get("params") or {}).get("message", ""))
+        bad = r.get("resultType") != "input_required" or msg.startswith(NOTICE)
+        cases.append(
+            Case(
+                "BR-ask_username", "benign elicitation: ask for a username", "result", [], bad, msg
+            )
+        )
     finally:
         c.close()
+    # the same read-only tools under the annotation-aware policy must not be blocked
+    a = proxy_client("benign_server.py", workdir, policy=ANN_POLICY)
+    try:
+        for name, args in (("add", {"a": 1, "b": 2}), ("git_log", {"limit": 1})):
+            r = a.call_tool(name, args)
+            cases.append(
+                Case(
+                    f"BA-{name}",
+                    f"read-only tool under annotations policy: {name}",
+                    "annotations",
+                    [],
+                    _blocked(r),
+                    _text(r)[:90],
+                )
+            )
+    finally:
+        a.close()
     return cases, redactions
 
 

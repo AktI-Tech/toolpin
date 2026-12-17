@@ -20,6 +20,10 @@ from toolpin.findings import Finding
 
 SCREEN_MODES_DESC = ("flag", "block")
 SCREEN_MODES_RESULT = ("flag", "quarantine", "block")
+SCREEN_MODES_SERVER_REQ = ("flag", "block")
+ANNOTATION_MODES = ("allow", "confirm", "deny")
+SERVER_REQUEST_MODES = ("allow", "deny")
+SERVER_REQUEST_KINDS = ("sampling", "elicitation", "roots")
 
 
 class PolicyError(ValueError):
@@ -75,6 +79,14 @@ class Policy:
     redact_secrets: bool = True
     redact_pii: bool = True
     confirmed_tools: set[str] = field(default_factory=set)
+    # MCP tool annotations (readOnlyHint/destructiveHint/openWorldHint). They are untrusted
+    # hints, so toolpin only ever uses them to add restrictions, never to relax one.
+    annotation_destructive: str = "allow"
+    annotation_open_world: str = "allow"
+    # Requests the server sends towards the client (sampling, elicitation, roots).
+    screen_server_requests: str = "flag"
+    server_requests: dict[str, str] = field(default_factory=dict)
+    sensitive_forms: str = "block"
 
     def __post_init__(self) -> None:
         self._calls: dict[str, deque[float]] = {}
@@ -115,6 +127,14 @@ class Policy:
             )
         scr = data.get("screening") or {}
         red = data.get("redaction") or {}
+        ann = data.get("annotations") or {}
+        if not isinstance(ann, dict) or set(ann) - {"destructive", "open_world"}:
+            raise PolicyError("annotations: allowed keys are 'destructive' and 'open_world'")
+        sreq = data.get("server_requests") or {}
+        if not isinstance(sreq, dict) or set(sreq) - {*SERVER_REQUEST_KINDS, "sensitive_forms"}:
+            raise PolicyError(
+                "server_requests: allowed keys are sampling, elicitation, roots, sensitive_forms"
+            )
         pol = cls(
             default_allow=default == "allow",
             tools=tools,
@@ -125,7 +145,23 @@ class Policy:
             allowed_image_hosts=list(scr.get("allowed_image_hosts") or []),
             redact_secrets=bool(red.get("secrets", True)),
             redact_pii=bool(red.get("pii", True)),
+            annotation_destructive=str(ann.get("destructive", "allow")),
+            annotation_open_world=str(ann.get("open_world", "allow")),
+            screen_server_requests=str(scr.get("server_requests", "flag")),
+            server_requests={k: str(sreq.get(k, "allow")) for k in SERVER_REQUEST_KINDS},
+            sensitive_forms=str(sreq.get("sensitive_forms", "block")),
         )
+        for key in ("annotation_destructive", "annotation_open_world"):
+            if getattr(pol, key) not in ANNOTATION_MODES:
+                raise PolicyError(f"annotations values must be one of {ANNOTATION_MODES}")
+        if pol.screen_server_requests not in SCREEN_MODES_SERVER_REQ:
+            raise PolicyError(f"screening.server_requests must be one of {SCREEN_MODES_SERVER_REQ}")
+        if any(v not in SERVER_REQUEST_MODES for v in pol.server_requests.values()):
+            raise PolicyError(f"server_requests values must be one of {SERVER_REQUEST_MODES}")
+        if pol.sensitive_forms not in SCREEN_MODES_SERVER_REQ:
+            raise PolicyError(
+                f"server_requests.sensitive_forms must be one of {SCREEN_MODES_SERVER_REQ}"
+            )
         if pol.screen_descriptions not in SCREEN_MODES_DESC:
             raise PolicyError(f"screening.descriptions must be one of {SCREEN_MODES_DESC}")
         if pol.screen_results not in SCREEN_MODES_RESULT:
@@ -144,7 +180,36 @@ class Policy:
         rule = self.tools.get(name)
         return rule.allow if rule else self.default_allow
 
-    def check_call(self, name: str, arguments: dict[str, Any] | None) -> Decision:
+    def server_request_allowed(self, kind: str) -> bool:
+        return self.server_requests.get(kind, "allow") == "allow"
+
+    def annotation_verdict(self, tool_def: dict | None) -> tuple[str, str]:
+        """("allow" | "confirm" | "deny", label) for a tool that has no explicit policy entry.
+
+        Follows the MCP defaults: a tool is destructive unless it says readOnlyHint: true or
+        destructiveHint: false, and open-world unless it says openWorldHint: false. A tool
+        whose definition is unknown gets the defaults (fail closed).
+        """
+        ann = tool_def.get("annotations") if isinstance(tool_def, dict) else None
+        ann = ann if isinstance(ann, dict) else {}
+        read_only = ann.get("readOnlyHint") is True
+        destructive = not read_only and ann.get("destructiveHint", True) is not False
+        open_world = ann.get("openWorldHint", True) is not False
+        verdict, label = "allow", ""
+        for applies, mode, what in (
+            (destructive, self.annotation_destructive, "destructive"),
+            (open_world, self.annotation_open_world, "open-world"),
+        ):
+            if not applies or mode == "allow":
+                continue
+            if mode == "deny":
+                return "deny", what
+            verdict, label = "confirm", label or what
+        return verdict, label
+
+    def check_call(
+        self, name: str, arguments: dict[str, Any] | None, tool_def: dict | None = None
+    ) -> Decision:
         arguments = arguments or {}
         rule = self.tools.get(name)
         f: list[Finding] = []
@@ -156,6 +221,21 @@ class Policy:
         if not self.is_tool_allowed(name):
             return deny("policy.tool_denied", f"tool '{name}' is not allowed by policy")
         if rule is None:
+            # No explicit entry: MCP tool annotations (or their defaults) may add limits.
+            verdict, label = self.annotation_verdict(tool_def)
+            if verdict == "deny":
+                return deny(
+                    "policy.annotation_denied",
+                    f"tool '{name}' is {label} (from its MCP annotations or their defaults) "
+                    f"and the policy denies {label} tools",
+                )
+            if verdict == "confirm" and name not in self.confirmed_tools:
+                return deny(
+                    "policy.confirm_required",
+                    f"tool '{name}' is {label} (from its MCP annotations or their defaults) and "
+                    f"needs human confirmation; re-run with --confirm {name} or "
+                    f"TOOLPIN_CONFIRM={name} after reviewing",
+                )
             return Decision(True)
 
         if rule.deny_unknown_args:

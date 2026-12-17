@@ -42,6 +42,7 @@ class StdioClient:
         self.server_info: dict = {}
         self.instructions: str | None = None
         self.capabilities: dict = {}
+        self.server_requests: list[dict] = []
 
     def _reader(self) -> None:
         assert self.proc.stdout
@@ -86,6 +87,7 @@ class StdioClient:
                     + " | ".join(self.stderr_lines[-5:])
                 )
             if "method" in msg and "id" in msg:  # server -> client request
+                self.server_requests.append(msg)
                 self._send(
                     {
                         "jsonrpc": "2.0",

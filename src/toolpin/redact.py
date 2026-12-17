@@ -6,6 +6,7 @@ patterns are gated by a Shannon-entropy check to limit false positives.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 from collections.abc import Callable
@@ -52,6 +53,8 @@ def _high_entropy(value: str) -> bool:
     return len(value) >= 8 and shannon_entropy(value) >= 3.0 and not value.startswith("[REDACTED")
 
 
+# Token formats with a distinctive prefix are matched without word-boundary anchors, so a
+# secret glued to other characters ("x_AKIA...", "AKIA...Y") is still redacted.
 SECRET_PATTERNS: list[Pattern] = [
     Pattern(
         "private_key",
@@ -60,7 +63,7 @@ SECRET_PATTERNS: list[Pattern] = [
             r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
         ),
     ),
-    Pattern("aws_access_key_id", "secret", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    Pattern("aws_access_key_id", "secret", re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}")),
     Pattern(
         "aws_secret_access_key",
         "secret",
@@ -69,12 +72,12 @@ SECRET_PATTERNS: list[Pattern] = [
         ),
         group=1,
     ),
-    Pattern("github_token", "secret", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
-    Pattern("github_pat", "secret", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{50,}\b")),
-    Pattern("gitlab_token", "secret", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
-    Pattern("slack_token", "secret", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b")),
-    Pattern("stripe_key", "secret", re.compile(r"\b[rs]k_live_[0-9A-Za-z]{20,}\b")),
-    Pattern("google_api_key", "secret", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    Pattern("github_token", "secret", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}")),
+    Pattern("github_pat", "secret", re.compile(r"github_pat_[A-Za-z0-9_]{50,}")),
+    Pattern("gitlab_token", "secret", re.compile(r"glpat-[A-Za-z0-9_-]{20,}")),
+    Pattern("slack_token", "secret", re.compile(r"xox[abposr]-[A-Za-z0-9-]{10,}")),
+    Pattern("stripe_key", "secret", re.compile(r"[rs]k_live_[0-9A-Za-z]{20,}")),
+    Pattern("google_api_key", "secret", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     Pattern(
         "sk_api_key", "secret", re.compile(r"\bsk-(?:[A-Za-z0-9_-]{2,20}-)?[A-Za-z0-9_-]{24,}")
     ),
@@ -116,6 +119,25 @@ PII_PATTERNS: list[Pattern] = [
         re.compile(r"(?<![\w+])\+\d{1,3}[ -]?\d{2,4}[ -]?\d{3,4}[ -]?\d{3,4}\b"),
     ),
 ]
+
+
+def _ascii_edges(patterns: list[Pattern]) -> list[Pattern]:
+    """Compile with re.ASCII so word boundaries ignore non-ASCII letters.
+
+    In Unicode mode a secret followed by a non-ASCII letter ("AKIA...EXAMPLE\u029b") has no
+    \\b after it, so the pattern would not match and the secret would pass unredacted
+    (found by the relay fuzzer).
+    """
+    return [
+        dataclasses.replace(
+            p, regex=re.compile(p.regex.pattern, (p.regex.flags & ~re.UNICODE) | re.ASCII)
+        )
+        for p in patterns
+    ]
+
+
+SECRET_PATTERNS = _ascii_edges(SECRET_PATTERNS)
+PII_PATTERNS = _ascii_edges(PII_PATTERNS)
 
 
 class Redactor:

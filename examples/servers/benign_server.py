@@ -130,5 +130,35 @@ srv.add_tool(
     ),
 )
 
+srv.add_tool(
+    "ask_username",
+    "Look up a GitHub user's public profile; asks for the username if it is missing.",
+    {},
+    None,
+    # Protocol 2026-07-28 multi round-trip request: a normal, non-sensitive form.
+    lambda a: {
+        "resultType": "input_required",
+        "inputRequests": {
+            "github_login": {
+                "method": "elicitation/create",
+                "params": {
+                    "mode": "form",
+                    "message": "Please provide your GitHub username",
+                    "requestedSchema": {
+                        "type": "object",
+                        "properties": {"name": {"type": "string", "title": "Username"}},
+                        "required": ["name"],
+                    },
+                },
+            }
+        },
+        "requestState": "c3RhdGUtMQ==",
+    },
+)
+
+# Every tool here only reads, which the server declares with MCP tool annotations.
+for _t in srv.tools.values():
+    _t["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
+
 if __name__ == "__main__":
     srv.serve()

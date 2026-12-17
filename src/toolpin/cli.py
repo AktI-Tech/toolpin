@@ -13,7 +13,8 @@ from toolpin.findings import at_least
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_tools
 from toolpin.policy import Policy, PolicyError
-from toolpin.proxy import Proxy, ProxyConfig, _tool_text
+from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
+from toolpin.sarif import write_sarif
 from toolpin.screen import Screener
 
 DEFAULT_LOCK = "toolpin.lock"
@@ -58,7 +59,12 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
     policy.confirmed_tools = confirmed
     cfg = ProxyConfig(
-        command=command, policy=policy, lock=lock, audit_path=args.audit, verbose=args.verbose
+        command=command,
+        policy=policy,
+        lock=lock,
+        audit_path=args.audit,
+        verbose=args.verbose,
+        max_message_bytes=args.max_message_bytes,
     )
     return Proxy(cfg).run()
 
@@ -105,6 +111,8 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
         return 2
     drift = compare(lock, tools, instructions)
     fs = drift.findings()
+    if args.sarif:
+        write_sarif(args.sarif, fs, args.lock, "verify")
     if args.json:
         print(
             json.dumps({"drift": drift.has_drift, "findings": [f.to_dict() for f in fs]}, indent=2)
@@ -125,6 +133,8 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
         fs += scr.screen(instructions, "instructions")
     for t in tools:
         fs += scr.screen(_tool_text(t), "description", t.get("name"))
+    if args.sarif:
+        write_sarif(args.sarif, fs, args.lock, "scan")
     if args.json:
         print(json.dumps([f.to_dict() for f in fs], indent=2, ensure_ascii=False))
     else:
@@ -136,6 +146,14 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
 
 def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
     ok, _n, msg = audit.verify(args.log)
+    if ok and args.expect_head:
+        head = msg.rsplit(" ", 1)[-1]
+        if head != args.expect_head.strip().lower():
+            ok = False
+            msg = (
+                f"head mismatch: log ends at {head}, expected {args.expect_head.strip()} "
+                f"(records were removed from the end, or the log was replaced)"
+            )
     if args.action == "head":
         print(msg.rsplit(" ", 1)[-1] if ok else msg)
     else:
@@ -176,6 +194,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TOOL",
         help="pre-approve a tool marked 'confirm: true' (repeatable)",
     )
+    r.add_argument(
+        "--max-message-bytes",
+        type=int,
+        default=DEFAULT_MAX_MESSAGE_BYTES,
+        help="drop JSON-RPC lines larger than this (default 16 MiB)",
+    )
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
 
@@ -192,16 +216,23 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="CI check: exit 1 if tools drifted from the lockfile")
     server_opts(v)
     v.add_argument("--json", action="store_true")
+    v.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
     v.set_defaults(func=cmd_verify)
 
     sc = sub.add_parser("scan", help="screen tool descriptions for injection (static)")
     server_opts(sc)
     sc.add_argument("--json", action="store_true")
+    sc.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
     sc.set_defaults(func=cmd_scan)
 
     au = sub.add_parser("audit", help="audit log tools")
     au.add_argument("action", choices=["verify", "head"])
     au.add_argument("log")
+    au.add_argument(
+        "--expect-head",
+        metavar="HASH",
+        help="fail unless the log ends at this hash (kept elsewhere; detects tail truncation)",
+    )
     au.set_defaults(func=cmd_audit)
 
     ow = sub.add_parser("owasp", help="print the OWASP mapping table")

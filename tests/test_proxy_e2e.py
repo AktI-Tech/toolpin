@@ -45,7 +45,7 @@ def test_benign_passthrough_is_transparent(tmp_path, benign):
         assert c.server_info["name"] == "dev-helper"
         assert c.request("ping") == {}
         tools = c.list_tools()
-        assert len(tools) == 10
+        assert len(tools) == 11
         assert not any(t["description"].startswith(NOTICE) for t in tools)
         res = c.call_tool("add", {"a": 2, "b": 40})
         assert res == {"content": [{"type": "text", "text": "42"}], "isError": False}

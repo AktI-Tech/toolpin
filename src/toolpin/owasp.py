@@ -71,6 +71,7 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "policy.arg_unknown": ("MCP02", "ASI02", "LLM06"),
     "policy.rate_limited": ("ASI02", "ASI08", "LLM10"),
     "policy.confirm_required": ("MCP02", "ASI09", "LLM06"),
+    "policy.annotation_denied": ("MCP02", "ASI02", "LLM06"),
     # Injection screening: tool metadata vs. tool output
     "screen@description": ("MCP03", "ASI01", "ASI04", "LLM01"),
     "screen@instructions": ("MCP03", "ASI01", "LLM01"),
@@ -80,6 +81,17 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     # Redaction
     "redact.secret": ("MCP01", "LLM02"),
     "redact.pii": ("MCP10", "LLM02"),
+    "screen@server_request": ("MCP06", "ASI01", "LLM01"),
+    "screen@error": ("MCP06", "ASI01", "LLM01"),
+    # Requests the server sends towards the client (sampling, elicitation, roots)
+    "elicit.sensitive_form": ("MCP01", "ASI03", "ASI09", "LLM02"),
+    "server_request.denied": ("MCP02", "ASI02", "LLM06"),
+    # Relay hardening: malformed, oversized or out-of-protocol messages
+    "relay": ("MCP08",),
+    "relay.oversized": ("MCP08", "ASI08", "LLM10"),
+    "relay.request_without_id": ("MCP02", "ASI02", "MCP08"),
+    "relay.malformed_call": ("MCP02", "ASI02", "MCP08"),
+    "relay.unsolicited_response": ("MCP06", "MCP08"),
     # Audit trail
     "audit": ("MCP08",),
     "proxy": ("MCP08",),
