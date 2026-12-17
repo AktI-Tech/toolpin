@@ -1,0 +1,32 @@
+# Sample workflow: fail a pull request when an MCP server's tools drift from toolpin.lock.
+# Copy to .github/workflows/toolpin-verify.yml in the repository that uses the MCP server.
+name: toolpin verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-mcp-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4   # only if your MCP server runs on Node
+        with:
+          node-version: "22"
+      - name: Install toolpin
+        run: pip install toolpin      # until it is on PyPI: pip install git+<repo URL>@<tag>
+      - name: Check pinned MCP tools
+        run: |
+          toolpin verify --lock toolpin.lock -- \
+            node ./mcp-server/index.js   # replace with your server command
+      - name: Screen tool descriptions
+        run: |
+          toolpin scan -- node ./mcp-server/index.js   # replace with your server command
