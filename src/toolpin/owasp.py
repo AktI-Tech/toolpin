@@ -1,0 +1,114 @@
+"""Single source of truth for OWASP identifiers used by toolpin.
+
+Every finding and audit event carries IDs from three official OWASP lists. The IDs and
+titles below were checked against the official OWASP pages on 2026-12-17:
+
+* OWASP MCP Top 10 (2025): https://owasp.org/www-project-mcp-top-10/
+* OWASP Top 10 for Agentic Applications (2026), "ASI":
+  https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+* OWASP Top 10 for LLM Applications (2025): https://genai.owasp.org/llm-top-10/
+
+If OWASP renumbers an entry, change it here only; everything else reads this table.
+"""
+
+from __future__ import annotations
+
+SOURCES = {
+    "MCP": "https://owasp.org/www-project-mcp-top-10/",
+    "ASI": "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/",
+    "LLM": "https://genai.owasp.org/llm-top-10/",
+}
+
+CATALOG: dict[str, str] = {
+    # OWASP MCP Top 10 (2025)
+    "MCP01": "Token Mismanagement & Secret Exposure",
+    "MCP02": "Privilege Escalation via Scope Creep",
+    "MCP03": "Tool Poisoning",
+    "MCP04": "Software Supply Chain Attacks & Dependency Tampering",
+    "MCP05": "Command Injection & Execution",
+    "MCP06": "Prompt Injection via Contextual Payloads",
+    "MCP07": "Insufficient Authentication & Authorization",
+    "MCP08": "Lack of Audit and Telemetry",
+    "MCP09": "Shadow MCP Servers",
+    "MCP10": "Context Injection & Over-Sharing",
+    # OWASP Top 10 for Agentic Applications (2026)
+    "ASI01": "Agent Goal Hijack",
+    "ASI02": "Tool Misuse and Exploitation",
+    "ASI03": "Identity and Privilege Abuse",
+    "ASI04": "Agentic Supply Chain Vulnerabilities",
+    "ASI05": "Unexpected Code Execution (RCE)",
+    "ASI06": "Memory & Context Poisoning",
+    "ASI07": "Insecure Inter-Agent Communication",
+    "ASI08": "Cascading Failures",
+    "ASI09": "Human-Agent Trust Exploitation",
+    "ASI10": "Rogue Agents",
+    # OWASP Top 10 for LLM Applications (2025)
+    "LLM01": "Prompt Injection",
+    "LLM02": "Sensitive Information Disclosure",
+    "LLM03": "Supply Chain",
+    "LLM04": "Data and Model Poisoning",
+    "LLM05": "Improper Output Handling",
+    "LLM06": "Excessive Agency",
+    "LLM07": "System Prompt Leakage",
+    "LLM08": "Vector and Embedding Weaknesses",
+    "LLM09": "Misinformation",
+    "LLM10": "Unbounded Consumption",
+}
+
+# Mapping from toolpin rule families to OWASP IDs. A rule ID is "<family>.<detail>";
+# lookups try the full ID first, then the family, then "<family>@<location>".
+RULE_MAP: dict[str, tuple[str, ...]] = {
+    # Tool pinning / drift (rug pulls, tampered servers)
+    "pin": ("MCP03", "MCP04", "ASI04", "LLM03"),
+    "pin.removed_tool": ("MCP04", "ASI04"),
+    "pin.instructions_changed": ("MCP03", "MCP04", "ASI04", "LLM03"),
+    # Least-privilege policy
+    "policy.tool_denied": ("MCP02", "ASI02", "ASI03", "LLM06"),
+    "policy.arg_path": ("MCP02", "MCP05", "ASI02", "LLM06"),
+    "policy.arg_host": ("MCP02", "MCP10", "ASI02", "LLM06"),
+    "policy.arg_regex": ("MCP02", "MCP05", "ASI02", "LLM06"),
+    "policy.arg_length": ("MCP02", "ASI02", "LLM06"),
+    "policy.arg_unknown": ("MCP02", "ASI02", "LLM06"),
+    "policy.rate_limited": ("ASI02", "ASI08", "LLM10"),
+    "policy.confirm_required": ("MCP02", "ASI09", "LLM06"),
+    # Injection screening: tool metadata vs. tool output
+    "screen@description": ("MCP03", "ASI01", "ASI04", "LLM01"),
+    "screen@instructions": ("MCP03", "ASI01", "LLM01"),
+    "screen@result": ("MCP06", "ASI01", "ASI06", "LLM01"),
+    "screen.markdown_exfil@result": ("MCP06", "MCP10", "ASI01", "LLM01", "LLM02"),
+    "screen.markdown_exfil@description": ("MCP03", "MCP10", "ASI01", "LLM01", "LLM02"),
+    # Redaction
+    "redact.secret": ("MCP01", "LLM02"),
+    "redact.pii": ("MCP10", "LLM02"),
+    # Audit trail
+    "audit": ("MCP08",),
+    "proxy": ("MCP08",),
+}
+
+
+def owasp_ids(rule: str, location: str | None = None) -> list[str]:
+    """Return the OWASP IDs for a rule ID such as "screen.hidden_unicode"."""
+    family = rule.split(".", 1)[0]
+    keys = []
+    if location:
+        keys += [f"{rule}@{location}", f"{family}@{location}"]
+    keys += [rule, family]
+    for key in keys:
+        if key in RULE_MAP:
+            return list(RULE_MAP[key])
+    return []
+
+
+def describe(ids: list[str]) -> list[str]:
+    return [f"{i} {CATALOG.get(i, '?')}" for i in ids]
+
+
+def mapping_markdown() -> str:
+    """Render the mapping table (used to generate docs/owasp-mapping.md)."""
+    lines = [
+        "| toolpin rule | OWASP IDs |",
+        "|---|---|",
+    ]
+    for key, ids in RULE_MAP.items():
+        lines.append(f"| \x60{key}\x60 | {', '.join(f'{i} ({CATALOG[i]})' for i in ids)} |")
+    return "\n".join(lines)

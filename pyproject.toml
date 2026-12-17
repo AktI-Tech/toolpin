@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "toolpin"
+version = "0.1.0"
+description = "Local-first, offline security proxy for MCP servers: tool pinning, least-privilege policy, injection screening, redaction and a tamper-evident audit log, mapped to OWASP."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Akai Tek SI Lab / AKT Tech Publishing", email = "akaiteklabs@mail.grokbot.com" }]
+keywords = ["mcp", "model-context-protocol", "security", "owasp", "prompt-injection", "proxy"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+]
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+toolpin = "toolpin.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toolpin"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "examples", "benchmark"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "RUF"]
+ignore = [
+  "S603",  # subprocess without shell: launching the wrapped server is the point
+  "S101",  # asserts in tests
+  "RUF001", "RUF002", "RUF003",  # we deliberately handle confusable/invisible characters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+"examples/**" = ["S105", "S108"]
+"benchmark/**" = ["S105", "S108"]
