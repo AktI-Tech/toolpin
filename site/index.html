@@ -21,7 +21,7 @@
   <h1>Pin your MCP tools.<br>Notice when they change.</h1>
   <p class="lead">toolpin is a local-first security proxy for Model Context Protocol servers. It sits between your MCP client and any stdio server, pins tool definitions so a server can't silently change them, applies least-privilege rules, screens descriptions and results for prompt injection, redacts secrets and personal data, and writes a tamper-evident audit log. Every finding carries OWASP IDs.</p>
   <p><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/AktI-Tech/toolpin">View on GitHub</a></p>
-  <p class="muted">Alpha 0.1.0 · Apache-2.0 · Python 3.11+ · works fully offline, with no model and no cloud service</p>
+  <p class="muted">Alpha · 0.1.0 on PyPI, more on main · Apache-2.0 · Python 3.11+ · works fully offline, with no model and no cloud service</p>
 </div>
 
 <section id="why">
@@ -41,13 +41,16 @@
     <div class="card"><h3>Injection screening</h3><p>Checks descriptions, server instructions and results for hidden Unicode, instruction-like phrases, encoded instructions and image-link exfiltration. Flags by default; quarantine or block are optional.</p></div>
     <div class="card"><h3>Secret &amp; PII redaction</h3><p>Removes API keys, tokens, JWTs, private keys, emails and more from results before the client sees them, and from the audit log.</p></div>
     <div class="card"><h3>Tamper-evident audit</h3><p>Append-only JSONL where each record holds the previous record's hash. <code>toolpin audit verify</code> detects edits, deletions and reordering.</p></div>
+    <div class="card"><h3>Server-request guard <span class="tag">new on main</span></h3><p>Sampling and elicitation requests from the server are screened like tool output, in both the 2025-11-25 and 2026-07-28 protocol forms. Forms that ask for passwords, API keys or tokens are rejected, as the MCP spec forbids them.</p></div>
+    <div class="card"><h3>Annotation-aware policy <span class="tag">new on main</span></h3><p>Require confirmation for, or deny, tools that MCP annotations mark as destructive or open-world. Annotations are untrusted hints, so they only ever add limits.</p></div>
+    <div class="card"><h3>Fail-closed relay <span class="tag">new on main</span></h3><p>Malformed, oversized or out-of-protocol JSON-RPC is answered or dropped, never forwarded. Error messages are screened and redacted. Fuzz-tested. SARIF output for code scanning.</p></div>
     <div class="card"><h3>OWASP-mapped</h3><p>Every finding is tagged with IDs from the OWASP MCP Top 10, the OWASP Top 10 for Agentic Applications and the OWASP Top 10 for LLM Applications.</p></div>
   </div>
 </section>
 
 <section id="start">
   <h2>60-second quick start</h2>
-  <pre><code># Install (from git until toolpin is on PyPI)
+  <pre><code># Install
 pip install toolpin
 
 # 1. Review and pin the server's current tools, then commit toolpin.lock
@@ -73,6 +76,8 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
       <tr><td>Injection screening (descriptions)</td><td>MCP03 Tool Poisoning</td><td>ASI01 Goal Hijack, ASI04</td><td>LLM01 Prompt Injection</td></tr>
       <tr><td>Injection screening (results)</td><td>MCP06 Contextual Payloads, MCP10 Over-Sharing</td><td>ASI01, ASI06 Memory &amp; Context Poisoning</td><td>LLM01, LLM02</td></tr>
       <tr><td>Secret &amp; PII redaction</td><td>MCP01 Token &amp; Secret Exposure, MCP10</td><td></td><td>LLM02 Sensitive Information Disclosure</td></tr>
+      <tr><td>Server-request guard</td><td>MCP01, MCP06</td><td>ASI01, ASI03, ASI09</td><td>LLM01, LLM02</td></tr>
+      <tr><td>Fail-closed relay</td><td>MCP08</td><td>ASI08 Cascading Failures</td><td>LLM10 Unbounded Consumption</td></tr>
       <tr><td>Audit log</td><td>MCP08 Lack of Audit and Telemetry</td><td></td><td></td></tr>
     </tbody>
   </table>
@@ -82,9 +87,9 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
 <section id="benchmark">
   <h2>Benchmark</h2>
   <div class="stats">
-    <div class="stat"><b>24 / 26</b>attack cases caught on the malicious demo server</div>
+    <div class="stat"><b>31 / 33</b>attack cases caught on the malicious demo server</div>
     <div class="stat"><b>2</b>missed: a paraphrased and a Spanish-language injection</div>
-    <div class="stat"><b>1 / 20</b>false positive on benign checks (a signed image URL)</div>
+    <div class="stat"><b>1 / 24</b>false positive on benign checks (a signed image URL)</div>
   </div>
   <p class="note">Read these numbers with care. We wrote both the demo attacks and the detection rules, so the corpus is biased in our favour. Treat them as regression tests, not a measure of real-world detection. Benchmarking against the OWASP FinBot CTF is planned.</p>
   <p><a href="https://github.com/AktI-Tech/toolpin/blob/main/benchmark/RESULTS.md">Full benchmark results</a></p>
@@ -97,6 +102,7 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
     <li>Pinning trusts the server on first use. If a tool is already poisoned when you run <code>lock</code>, the poison gets pinned. Review <code>toolpin scan</code> output first.</li>
     <li>toolpin is not a sandbox. A malicious server process can still attack your machine directly.</li>
     <li>Argument rules cover top-level string arguments only; path checks don't resolve symlinks.</li>
+    <li>MCP annotations come from the server and can lie; list sensitive tools in the policy explicitly.</li>
     <li>stdio transport only for now.</li>
   </ul>
 </section>
@@ -104,13 +110,11 @@ toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
 <section id="roadmap">
   <h2>Roadmap</h2>
   <ul>
-    <li>Streamable HTTP proxy; pinning for prompts and resources</li>
-    <li>Benchmark against the OWASP FinBot CTF MCP servers; a shared attack corpus</li>
-    <li>Optional local classifier for injection screening; larger confusables table</li>
-    <li>Scanning of MCP client config files</li>
-    <li>Interactive confirmation for sensitive tools</li>
-    <li>Signed lockfiles and OpenTelemetry export</li>
+    <li><b>Next:</b> MCP 2026-07-28 (stateless) support, interactive confirmation, session taint rules for tools that can send data out, a benchmark on the OWASP FinBot CTF, OpenTelemetry export</li>
+    <li><b>Then:</b> Streamable HTTP proxy, signed lockfiles with provenance, an optional local classifier, OpenCRE references</li>
+    <li><b>Later:</b> client-config scanning and cross-server shadowing checks, A2A Agent Card verification, sandboxed launch profiles</li>
   </ul>
+  <p><a href="https://github.com/AktI-Tech/toolpin/blob/main/docs/roadmap.md">Full roadmap</a> · <a href="https://github.com/AktI-Tech/toolpin/blob/main/docs/security-review.md">Security self-review</a></p>
 </section>
 
 <section id="links">

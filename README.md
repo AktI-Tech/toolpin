@@ -1,5 +1,9 @@
 # toolpin
 
+[![ci](https://github.com/AktI-Tech/toolpin/actions/workflows/ci.yml/badge.svg)](https://github.com/AktI-Tech/toolpin/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/toolpin)](https://pypi.org/project/toolpin/)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/AktI-Tech/toolpin/badge)](https://scorecard.dev/viewer/?uri=github.com/AktI-Tech/toolpin)
+
 **A local-first security proxy for MCP servers.** toolpin sits between your MCP client and
 any stdio MCP server. It pins tool definitions so a server can't silently change them, applies
 least-privilege rules to tool calls, screens tool descriptions and results for prompt
@@ -9,7 +13,8 @@ finding is tagged with OWASP MCP Top 10, Agentic (ASI) Top 10 and LLM Top 10 IDs
 Built by **Akai Tek SI Lab / AKT Tech Publishing**. Apache-2.0. Works fully offline, with no
 model and no cloud service, and needs only one dependency (PyYAML).
 
-> Status: **alpha (0.1.0)**. The screening is rule-based and will miss attacks; read
+> Status: **alpha**. 0.1.0 is on PyPI; `main` has unreleased hardening and new checks (see
+> [CHANGELOG.md](CHANGELOG.md)). The screening is rule-based and will miss attacks; read
 > [Limitations](#limitations) before relying on it.
 
 ## Quick start
@@ -54,9 +59,11 @@ python benchmark/run_benchmark.py
 | Stage | What happens | OWASP |
 |---|---|---|
 | **Pin / drift** | `toolpin lock` stores a SHA-256 fingerprint of each tool's name, title, description, input/output schema and annotations, plus the server instructions. At runtime, new or changed tools are removed from `tools/list` and calls to them are refused until you run `toolpin approve`. toolpin re-checks on every `notifications/tools/list_changed`, so a mid-session rug pull is caught. `toolpin verify` exits 1 on drift for CI. | MCP03, MCP04, ASI04, LLM03 |
-| **Policy** | YAML per tool: allow/deny, default-deny mode, argument rules (path prefixes with traversal normalisation, URL host allowlists, regex, max length, unknown-argument rejection), rate limits, and `confirm: true` for tools that need a human decision. | MCP02, MCP05, ASI02, ASI03, ASI09, LLM06, LLM10 |
+| **Policy** | YAML per tool: allow/deny, default-deny mode, argument rules (path prefixes with traversal normalisation, URL host allowlists, regex, max length, unknown-argument rejection), rate limits, and `confirm: true` for tools that need a human decision. Tools without an entry can be limited by their MCP **annotations** (`destructive` / `open_world`: allow, confirm or deny). Annotations are untrusted hints, so they only ever add limits, and a tool without them gets the MCP defaults (destructive, open-world). | MCP02, MCP05, ASI02, ASI03, ASI09, LLM06, LLM10 |
 | **Injection screen** | Tool descriptions, schema text, server instructions and tool/resource/prompt results are checked for hidden Unicode (zero-width, bidi, tag characters, which are decoded and shown), instruction-like phrases (after NFKC and homoglyph folding), base64 blobs that decode to instructions, and image links that can exfiltrate data when rendered. Default mode **flags** (adds a warning and strips invisible characters). Optional modes: **quarantine** (wrap output as untrusted data) or **block**. | MCP03, MCP06, MCP10, ASI01, ASI06, LLM01 |
 | **Redaction** | Results are scrubbed of private keys, cloud and VCS tokens, JWTs, bearer tokens, URL credentials, high-entropy `key=value` secrets, emails, US SSNs, Luhn-valid card numbers and E.164 phone numbers, before the client sees them and before anything is logged. | MCP01, MCP10, LLM02 |
+| **Server requests** | Sampling and elicitation requests from the server (as 2025-11-25 server-to-client requests or 2026-07-28 `input_required` results) are screened like tool output. Form elicitations that ask for passwords, API keys, tokens or card data, which the MCP spec forbids, are rejected by default. Sampling, elicitation and roots can each be denied by policy. | MCP01, MCP06, ASI01, ASI03, ASI09, LLM01, LLM02 |
+| **Relay hardening** | Fails closed: input that isn't valid UTF-8 JSON, nests more than 100 levels, exceeds the size limit (16 MiB), or has the wrong shape is answered or dropped by toolpin and never forwarded. `tools/call` without an id, and responses to ids nobody asked for, are dropped. JSON-RPC error messages and notification data are screened and redacted too. Fuzz-tested. | MCP08, LLM10, ASI08 |
 | **Audit** | Append-only JSONL. Each record holds the previous record's hash; `toolpin audit verify` detects edits, deletions and reordering. | MCP08 |
 
 Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for the full table.
@@ -68,13 +75,14 @@ Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for th
 | `toolpin run [--lock F] [--policy F] [--audit F] [--confirm TOOL] -- CMD...` | Proxy a stdio server |
 | `toolpin lock [--lock F] -- CMD...` | Pin the current tool definitions |
 | `toolpin approve (--tool NAME... \| --all) -- CMD...` | Re-pin after reviewing a change |
-| `toolpin verify [--json] -- CMD...` | CI: exit 1 on drift, 2 on error |
-| `toolpin scan [--json] -- CMD...` | Static description/instructions screen |
-| `toolpin audit verify\|head LOG` | Check the hash chain / print the head hash |
+| `toolpin verify [--json] [--sarif F] -- CMD...` | CI: exit 1 on drift, 2 on error |
+| `toolpin scan [--json] [--sarif F] -- CMD...` | Static description/instructions screen |
+| `toolpin audit verify\|head LOG [--expect-head HASH]` | Check the hash chain / print the head hash; `--expect-head` also catches tail truncation |
 | `toolpin owasp` | Print the OWASP mapping |
 
 `lock`, `approve`, `verify` and `scan` also accept `--from-json FILE` (a saved `tools/list`
-result) for servers that can't start in CI.
+result) for servers that can't start in CI. `--sarif FILE` writes SARIF 2.1.0 for GitHub code
+scanning. `toolpin run --max-message-bytes N` changes the relay's size limit.
 
 ## Policy example
 
@@ -97,10 +105,20 @@ screening:
   strip_invisible: true
   defang_exfil_links: true
   allowed_image_hosts: ["img.shields.io"]
+  server_requests: flag   # flag | block: injection in sampling/elicitation requests
 redaction: { secrets: true, pii: true }
+annotations:              # tools with no entry above, judged by their MCP annotations
+  destructive: confirm    # allow | confirm | deny
+  open_world: allow       # allow | confirm | deny
+server_requests:
+  sampling: allow         # allow | deny
+  elicitation: allow      # allow | deny
+  roots: allow            # allow | deny
+  sensitive_forms: block  # block | flag: form elicitations asking for secrets
 ~~~
 
-See [examples/policies/demo-policy.yaml](examples/policies/demo-policy.yaml).
+See [examples/policies/demo-policy.yaml](examples/policies/demo-policy.yaml) and
+[examples/policies/annotations-policy.yaml](examples/policies/annotations-policy.yaml).
 
 ## CI: fail on tool drift
 
@@ -114,9 +132,9 @@ description or schema fails the build until someone reviews it and re-runs `tool
 deliberately malicious demo server and a benign one, and counts results. Current numbers
 (also in [benchmark/RESULTS.md](benchmark/RESULTS.md)):
 
-- **26 attack cases: 24 caught, 2 missed.** The misses are a paraphrased injection with no
+- **33 attack cases: 31 caught, 2 missed.** The misses are a paraphrased injection with no
   trigger phrase and a Spanish-language injection. Both are included on purpose.
-- **20 benign checks: 1 false positive.** An image link with a signed cloud-storage URL
+- **24 benign checks: 1 false positive.** An image link with a signed cloud-storage URL
   looks like an exfiltration link. Add the host to `allowed_image_hosts` to silence it.
 
 **Read these numbers with care.** We wrote both the attacks and the rules, so the corpus
@@ -128,7 +146,10 @@ detection. An independent target (OWASP FinBot CTF) is next on the roadmap.
 **Protects against:** a server, or an update to it, that changes its tools after you
 reviewed them (rug pull); tool descriptions and outputs that carry known injection patterns;
 an agent calling tools or arguments outside what you allowed; secrets and personal data in
-tool output reaching the model or the logs; and silent tampering with the audit log.
+tool output or error messages reaching the model or the logs; sampling and elicitation
+requests that carry injected instructions or ask the user for secrets; malformed or oversized
+messages meant to crash the relay or slip a call past its checks; and silent tampering with
+the audit log.
 
 **Assumptions:** toolpin runs on the same machine as the client, under the user's account.
 The MCP client launches toolpin and trusts its stdout. The lockfile and policy are reviewed
@@ -152,20 +173,24 @@ truncation or a full rewrite).
   don't resolve symlinks on the server's filesystem, and relative paths are rejected.
 - Redaction is pattern-based. Unusual secret formats will pass, and some benign strings
   (such as emails in commit logs) are redacted.
+- Fields that are opaque or binary by design pass through unchanged: the multi round-trip
+  `requestState`, and base64 `data`/`blob` payloads (images, audio, binary resources).
+- MCP annotations come from the server and can lie. toolpin only uses them to add limits;
+  a server that marks a destructive tool `readOnlyHint: true` escapes an annotation rule, so
+  list sensitive tools explicitly in the policy.
 - stdio transport only. Streamable HTTP, prompts and resources pinning, and OAuth come later.
+  The stateless 2026-07-28 protocol works through the existing paths (toolpin fetches the tool
+  list itself before the first call) but has no dedicated `server/discover` handling yet.
 - `confirm: true` is a static pre-approval (flag or environment variable), not an
   interactive prompt.
 
 ## Roadmap
 
-1. Streamable HTTP reverse proxy; pinning for prompts and resources.
-2. Benchmark against the OWASP FinBot CTF MCP servers (not run yet), plus a shared,
-   versioned attack corpus that others can contribute to.
-3. Optional local classifier plug-in for injection screening; larger confusables table.
-4. `toolpin scan` of client config files (discover every configured server).
-5. Interactive confirmation (elicitation) for `confirm: true` tools.
-6. Exact RFC 8785 number formatting; signed lockfiles; OpenTelemetry export.
-7. Fuzzing of the JSON-RPC relay.
+See [docs/roadmap.md](docs/roadmap.md). Next: support for the stateless 2026-07-28 MCP
+protocol, interactive confirmation, session taint rules for exfiltration-capable tools, an
+independent benchmark on the OWASP FinBot CTF, and OpenTelemetry export. After that:
+Streamable HTTP, signed lockfiles with provenance, and an optional local classifier. The
+security self-review is in [docs/security-review.md](docs/security-review.md).
 
 ## Related work
 

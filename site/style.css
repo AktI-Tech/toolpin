@@ -31,3 +31,5 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 .muted{color:var(--muted)}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:.92rem}
 @media (max-width:640px){nav a{margin-left:10px}.hero h1{font-size:1.9rem}}
+
+.tag{display:inline-block;font-size:.7em;font-weight:600;padding:.1em .45em;border-radius:.6em;background:#e6f4ea;color:#1e6b34;vertical-align:middle;margin-left:.3em}
