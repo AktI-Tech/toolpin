@@ -123,6 +123,21 @@ def inspect_request(
         findings.extend(screener.screen(text, "server_request", tool))
     if method == "elicitation/create":
         findings.extend(sensitive_form_findings(params, tool))
+    if (
+        method == "sampling/createMessage"
+        and isinstance(params, dict)
+        and params.get("includeContext") == "allServers"
+    ):
+        findings.append(
+            Finding(
+                "sampling.include_context",
+                "medium",
+                "sampling request asks for context from ALL connected servers "
+                "(includeContext=allServers); toolpin downgrades it to 'none'",
+                location="server_request",
+                tool=tool,
+            )
+        )
     return findings
 
 

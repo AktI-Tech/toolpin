@@ -62,6 +62,7 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "pin": ("MCP03", "MCP04", "ASI04", "LLM03"),
     "pin.removed_tool": ("MCP04", "ASI04"),
     "pin.instructions_changed": ("MCP03", "MCP04", "ASI04", "LLM03"),
+    "pin.shadowed_tool": ("MCP09", "MCP03", "ASI04", "LLM03"),
     # Least-privilege policy
     "policy.tool_denied": ("MCP02", "ASI02", "ASI03", "LLM06"),
     "policy.arg_path": ("MCP02", "MCP05", "ASI02", "LLM06"),
@@ -78,20 +79,27 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "screen@result": ("MCP06", "ASI01", "ASI06", "LLM01"),
     "screen.markdown_exfil@result": ("MCP06", "MCP10", "ASI01", "LLM01", "LLM02"),
     "screen.markdown_exfil@description": ("MCP03", "MCP10", "ASI01", "LLM01", "LLM02"),
+    "screen.cross_server_reference@description": ("MCP09", "MCP03", "ASI01", "LLM01"),
+    "screen.sensitive_parameter@description": ("MCP03", "MCP10", "LLM02", "LLM07"),
     # Redaction
     "redact.secret": ("MCP01", "LLM02"),
     "redact.pii": ("MCP10", "LLM02"),
+    "exfil.secret_in_arguments": ("MCP01", "MCP10", "ASI02", "LLM02"),
     "screen@server_request": ("MCP06", "ASI01", "LLM01"),
     "screen@error": ("MCP06", "ASI01", "LLM01"),
     # Requests the server sends towards the client (sampling, elicitation, roots)
     "elicit.sensitive_form": ("MCP01", "ASI03", "ASI09", "LLM02"),
     "server_request.denied": ("MCP02", "ASI02", "LLM06"),
+    "server_request.rate_limited": ("MCP08", "ASI08", "LLM10"),
+    "sampling.include_context": ("MCP10", "ASI03", "LLM02"),
     # Relay hardening: malformed, oversized or out-of-protocol messages
     "relay": ("MCP08",),
     "relay.oversized": ("MCP08", "ASI08", "LLM10"),
     "relay.request_without_id": ("MCP02", "ASI02", "MCP08"),
     "relay.malformed_call": ("MCP02", "ASI02", "MCP08"),
     "relay.unsolicited_response": ("MCP06", "MCP08"),
+    "relay.timeout": ("MCP08", "ASI08", "LLM10"),
+    "relay.server_exited": ("MCP08", "ASI08"),
     # Audit trail
     "audit": ("MCP08",),
     "proxy": ("MCP08",),
