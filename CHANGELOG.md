@@ -6,6 +6,67 @@ versioning.
 
 ## [Unreleased]
 
+Stage 2 of the roadmap. Not released yet.
+
+### Added
+- MCP 2026-07-28 (stateless) protocol support alongside 2025-11-25 and older:
+  `server/discover` is screened and pinned; per-result `serverInfo` is checked and an
+  identity change mid-session is drift (`pin.server_identity_changed`,
+  `pin.server_identity_mismatch`); `subscriptions/listen` list-changed notifications
+  trigger a re-check and the stream is exempt from `--request-timeout`; requests toolpin sends
+  itself carry the required `_meta`; toolpin's own answers carry `resultType`.
+  `lock`, `approve`, `verify` and `scan` take `--protocol auto|legacy|modern` (default
+  `auto`, which probes the server as the specification's stdio backward-compatibility rules
+  describe).
+- Interactive confirmation (`confirmation.method: elicit|refuse`, `confirmation.timeout`):
+  for `confirm: true` tools, annotation rules and session taint, toolpin asks the person through
+  the client. 2025 clients that support elicitation get an `elicitation/create` yes/no form
+  from toolpin; 2026-07-28 clients get an `input_required` result whose `requestState` is an
+  HMAC-SHA256 token bound to the session, tool and arguments, valid once for 600 s. Other
+  clients get a refusal. Decisions are audited (`confirmation` events, rules `confirm`,
+  `confirm.invalid_state`).
+- Session taint (`taint.mode: off|confirm|deny`, `taint.sources`, `taint.sinks`,
+  `taint.open_world`; per-tool `egress: true|false`): after flagged untrusted content enters
+  a session, calls to tools that can send data out need confirmation or are denied (rules
+  `taint`, `taint.egress_confirm`). Default `confirm`.
+- Prompt and resource pinning: the lockfile (still format v1) records prompts, resources and
+  resource templates; changed ones are hidden and `prompts/get`/`resources/read` are refused
+  with -32010 (`pinning.prompts`, `pinning.resources`, `pinning.new_resources`; rules
+  `pin.changed_prompt`, `pin.changed_resource`, `pin.changed_resource_template`,
+  `pin.new_resource`). `--tools-only` skips them.
+- Optional OpenTelemetry export, off by default: `toolpin run --otel file --otel-file F`
+  (offline JSON lines) or `--otel otlp` with the new `toolpin[otel]` extra and
+  `OTEL_EXPORTER_OTLP_ENDPOINT`. Spans follow the OpenTelemetry MCP semantic conventions and
+  continue a `traceparent` from `_meta`; tool arguments and results are never exported.
+- `examples/servers/stateless_server.py`: a 2026-07-28 demo server with an `--attack` mode.
+- Versioned JSON Schemas in `schemas/` (lockfile, policy, audit record, SARIF profile, OTel
+  span file, relay vectors); the tests validate real output against them.
+- Language-neutral conformance suite in `conformance/` (25 relay transcripts plus screen,
+  redact, policy, canonical-JSON and fuzz-seed vectors), loaded by the Python tests and meant
+  for the Rust port. `docs/formats.md` specifies the formats byte for byte.
+- Benchmark cases A31 to A37 and five benign checks on the stateless server (now 40 attack
+  cases, 38 caught; 29 benign checks, 1 false positive). `TOOLPIN_CMD` runs the benchmark and
+  the test environment against another toolpin build.
+- `benchmark/finbot/`: an offline adapter that runs toolpin in front of the real OWASP
+  FinBot CTF MCP servers (11 synthetic attack cases caught, 0 false positives in 18 benign
+  checks), with a README that lists what it does not cover.
+- Test environment: cases M01 to M15 and a stateless benign workload (now 78 attack cases, 76
+  detected, 0 false positives in 47 benign checks); case metadata moved to
+  `testenv/scenarios.json`, and a catalogue case that does not run fails the run.
+- `docs/rust-port.md`: the Stage 5 plan to rewrite toolpin in Rust.
+
+### Changed
+- `confirm: true` now asks the person through the client when it can; before, it was always
+  refused unless pre-approved with `--confirm` or `TOOLPIN_CONFIRM`, which still work.
+- Policies are stricter: unknown top-level keys and any `version` other than 1 are rejected
+  with an error instead of being ignored. Regexes outside the portable subset (look-around,
+  back-references, atomic or possessive syntax) produce a warning. A YAML `false` in a mode
+  field means `"off"`.
+
+### Security
+- See the Stage 2 section of `docs/security-review.md` (forged and replayed confirmation
+  tokens, forged answers to toolpin's internal requests, identity swaps, fail-closed refresh).
+
 ## [0.2.0] - 2026-12-17
 
 ### Security

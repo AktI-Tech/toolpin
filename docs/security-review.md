@@ -41,6 +41,24 @@ review is still needed before anyone relies on toolpin.
 | 11 | No size limit on a JSON-RPC line | Memory exhaustion | 16 MiB default limit (`--max-message-bytes`) |
 | 12 | Server-initiated sampling and elicitation requests were relayed unscreened | Injection through sampling; phishing for secrets through form elicitation | Screened; credential-seeking forms rejected by default; per-kind deny |
 
+## Stage 2 review (17 December 2026)
+
+New attack surface in Stage 2 and how it is handled:
+
+| # | Surface | Risk | Handling |
+|---|---|---|---|
+| 13 | MRTR `requestState` from the client | the spec says it is attacker-controlled; a forged or replayed confirmation would let a call through | toolpin's own tokens are HMAC-SHA256 under a per-process random key, bound to session, tool and argument digest, expire after 600 s and are single-use (conformance vectors `modern-confirm-forged-token`, `modern-confirm-token-bound-to-call`); the server's own `requestState` passes through untouched |
+| 14 | toolpin's internal request ids (tool refresh, legacy confirmation) | a client or server could forge an answer to toolpin's own request | internal ids are refused from the client; server responses must match the current internal id (`forged-internal-response-dropped`, `legacy-client-cannot-use-internal-ids`) |
+| 15 | `server/discover` result and per-result `serverInfo` | instructions injection; a server swapping identity mid-session | discover instructions are screened and pinned; identity changes are drift (`pin.server_identity_changed`) |
+| 16 | `subscriptions/listen` | a long-lived request would trip `--request-timeout`; list-changed notifications announce rug pulls | long-lived requests are exempt from the watchdog; list-changed triggers a re-check |
+| 17 | Confirmation prompts | a server could make toolpin show phishing text | the confirmation form is built by toolpin only (a boolean `approve` field), never from server text |
+| 18 | Tool refresh failure | an error during toolpin's own `tools/list` could leave calls unchecked | fails closed (`modern-refresh-error-fails-closed`) |
+| 19 | OpenTelemetry export | leaking arguments, results or secrets to a collector | off by default; arguments and results are never exported; the file mode is offline |
+| 20 | Policy regexes | ReDoS or different meaning in the Rust port | non-portable syntax is warned about; see formats.md |
+
+Residual: session taint is name-based and per server (see the FinBot adapter README); a
+legacy client without elicitation cannot confirm, so it gets refusals.
+
 ## Threat model walk-through
 
 - **Rug pull / tool drift:** pinning, runtime re-check on `list_changed`, and the internal tool
@@ -61,8 +79,9 @@ review is still needed before anyone relies on toolpin.
 - toolpin is still not a sandbox: a malicious server process can attack the machine directly.
 - Annotations are server-controlled; a lying server avoids annotation rules (but not explicit
   policy entries).
-- The fuzzer is mutation-based and stdlib-only. A coverage-guided run (for example Atheris)
-  and a property-based model of the protocol state are on the roadmap.
+- The fuzzer is mutation-based and stdlib-only; its seeds are now in `conformance/fuzz-seeds.json`.
+  A coverage-guided run (for example Atheris) and a property-based model of the protocol state
+  are on the roadmap (moved to Stage 3).
 - Batches: MCP removed JSON-RPC batching in 2025-06-18. toolpin still splits batches and checks
   each item; a future release may reject batches outright.
 - Independent review: needs a person at AKT and, later, OWASP reviewers.
