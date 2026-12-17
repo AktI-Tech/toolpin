@@ -63,6 +63,11 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "pin.removed_tool": ("MCP04", "ASI04"),
     "pin.instructions_changed": ("MCP03", "MCP04", "ASI04", "LLM03"),
     "pin.shadowed_tool": ("MCP09", "MCP03", "ASI04", "LLM03"),
+    "pin.server_identity_changed": ("MCP09", "MCP04", "ASI04"),
+    "pin.server_identity_mismatch": ("MCP09", "MCP04", "ASI04"),
+    "pin.new_resource": ("MCP03", "MCP10", "ASI04"),
+    "pin.changed_resource": ("MCP03", "MCP10", "MCP04", "ASI04"),
+    "pin.changed_resource_template": ("MCP03", "MCP10", "MCP04", "ASI04"),
     # Least-privilege policy
     "policy.tool_denied": ("MCP02", "ASI02", "ASI03", "LLM06"),
     "policy.arg_path": ("MCP02", "MCP05", "ASI02", "LLM06"),
@@ -73,6 +78,12 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "policy.rate_limited": ("ASI02", "ASI08", "LLM10"),
     "policy.confirm_required": ("MCP02", "ASI09", "LLM06"),
     "policy.annotation_denied": ("MCP02", "ASI02", "LLM06"),
+    # Session taint: flagged untrusted content, then a call that can send data out
+    "taint": ("MCP10", "ASI01", "ASI02", "LLM02", "LLM06"),
+    "taint.egress_confirm": ("MCP10", "ASI01", "ASI09", "LLM06"),
+    # Interactive confirmation
+    "confirm": ("ASI09", "LLM06"),
+    "confirm.invalid_state": ("MCP07", "ASI03", "ASI09"),
     # Injection screening: tool metadata vs. tool output
     "screen@description": ("MCP03", "ASI01", "ASI04", "LLM01"),
     "screen@instructions": ("MCP03", "ASI01", "LLM01"),

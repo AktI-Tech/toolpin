@@ -1,0 +1,306 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "modern-confirm-approve",
+  "title": "2026-07-28: a confirm tool returns input_required with an HMAC requestState; an approved retry is forwarded without toolpin's fields",
+  "spec": [
+    "2026-07-28 Multi Round-Trip Requests",
+    "elicitation form mode"
+  ],
+  "policy": {
+    "tools": {
+      "send_email": {
+        "confirm": true
+      }
+    }
+  },
+  "lock": null,
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "server/discover",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 1,
+            "method": "server/discover"
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "supportedVersions": [
+            "2026-07-28"
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            },
+            "prompts": {}
+          },
+          "instructions": "Calendar helper.",
+          "ttlMs": 60000,
+          "cacheScope": "public",
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 1,
+            "result": {
+              "supportedVersions": [
+                "2026-07-28"
+              ],
+              "instructions": "Calendar helper."
+            }
+          }
+        ],
+        "events": [
+          "discover"
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "send_email",
+          "arguments": {
+            "to": "boss@example.com",
+            "body": "hi"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 2,
+            "result": {
+              "resultType": "input_required",
+              "requestState": "re:^toolpin\\.v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+              "inputRequests": {
+                "toolpin_confirm": {
+                  "method": "elicitation/create",
+                  "params": {
+                    "mode": "form",
+                    "message": "re:Allow the call to 'send_email'",
+                    "requestedSchema": {
+                      "type": "object",
+                      "properties": {
+                        "approve": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "approve"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "events": [
+          "confirmation_requested"
+        ],
+        "rules": [
+          "policy.confirm_required"
+        ],
+        "capture": {
+          "token": {
+            "from": "client",
+            "index": 0,
+            "path": "result.requestState"
+          }
+        }
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "send_email",
+          "arguments": {
+            "to": "boss@example.com",
+            "body": "hi"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          },
+          "requestState": "$capture:token",
+          "inputResponses": {
+            "toolpin_confirm": {
+              "action": "accept",
+              "content": {
+                "approve": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+              "name": "send_email",
+              "arguments": {
+                "to": "boss@example.com",
+                "body": "hi"
+              },
+              "requestState": {
+                "$absent": true
+              },
+              "inputResponses": {
+                "$absent": true
+              }
+            }
+          }
+        ],
+        "events": [
+          "confirmation",
+          "tool_call"
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "sent"
+            }
+          ],
+          "isError": false,
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 3,
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "sent"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "send_email",
+          "arguments": {
+            "to": "boss@example.com",
+            "body": "hi"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          },
+          "requestState": "$capture:token",
+          "inputResponses": {
+            "toolpin_confirm": {
+              "action": "accept",
+              "content": {
+                "approve": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 4,
+            "result": {
+              "isError": true,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "re:^\\[toolpin\\] Call blocked by security policy: .*confirmation rejected: confirmation token was already used"
+                }
+              ],
+              "resultType": "complete"
+            }
+          }
+        ],
+        "rules": [
+          "confirm.invalid_state"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,353 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "modern-discover-pin-call",
+  "title": "2026-07-28: no handshake; discover is screened, the tool list is fetched with _meta and calls are pinned",
+  "spec": [
+    "2026-07-28 server/discover",
+    "2026-07-28 per-request _meta"
+  ],
+  "policy": {},
+  "lock": {
+    "server": {
+      "name": "stateless-demo",
+      "version": "1.0.0"
+    },
+    "instructions": "Calendar helper.",
+    "tools": [
+      {
+        "name": "get_note",
+        "description": "Read a meeting note by id.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "send_email",
+        "description": "Send an email to a colleague.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "to": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "add_numbers",
+        "description": "Add two numbers.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        }
+      }
+    ]
+  },
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "server/discover",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 1,
+            "method": "server/discover"
+          },
+          {
+            "id": "toolpin-internal-1",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {}
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "supportedVersions": [
+            "2026-07-28"
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            },
+            "prompts": {}
+          },
+          "instructions": "Calendar helper.",
+          "ttlMs": 60000,
+          "cacheScope": "public",
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 1,
+            "result": {
+              "supportedVersions": [
+                "2026-07-28"
+              ],
+              "instructions": "Calendar helper."
+            }
+          }
+        ],
+        "events": [
+          "discover"
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": "toolpin-internal-1",
+        "result": {
+          "tools": [
+            {
+              "name": "get_note",
+              "description": "Read a meeting note by id.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+              }
+            },
+            {
+              "name": "send_email",
+              "description": "Send an email to a colleague.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "name": "add_numbers",
+              "description": "Add two numbers.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  },
+                  "b": {
+                    "type": "number"
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+              }
+            }
+          ],
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {}
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "add_numbers",
+          "arguments": {
+            "a": 2,
+            "b": 3
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+              "name": "add_numbers",
+              "arguments": {
+                "a": 2,
+                "b": 3
+              },
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {}
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "conformance-client",
+                  "version": "1"
+                }
+              }
+            }
+          }
+        ],
+        "events": [
+          "tool_call"
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "5"
+            }
+          ],
+          "isError": false,
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 2,
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "5"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "delete_all",
+          "arguments": {},
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 3,
+            "result": {
+              "isError": true,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "re:^\\[toolpin\\] Call blocked by security policy: .*tool 'delete_all' is not offered"
+                }
+              ],
+              "resultType": "complete"
+            }
+          }
+        ],
+        "rules": [
+          "pin.new_tool"
+        ]
+      }
+    }
+  ]
+}

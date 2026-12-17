@@ -8,10 +8,10 @@ import os
 import sys
 from pathlib import Path
 
-from toolpin import __version__, audit, owasp
+from toolpin import __version__, audit, otel, owasp
 from toolpin.findings import Finding, at_least
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
-from toolpin.mcpclient import MCPError, fetch_tools
+from toolpin.mcpclient import MCPError, fetch_all
 from toolpin.policy import Policy, PolicyError
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
 from toolpin.sarif import write_sarif
@@ -27,13 +27,28 @@ def _split_command(argv: list[str]) -> tuple[list[str], list[str]]:
     return argv, []
 
 
-def _load_tools(args: argparse.Namespace, command: list[str]) -> tuple[dict, str | None, list]:
+def _load_all(
+    args: argparse.Namespace, command: list[str]
+) -> tuple[dict, str | None, list, dict[str, list]]:
+    """Server info, instructions, tools and the prompts/resources catalog."""
     if getattr(args, "from_json", None):
         data = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
-        return data.get("serverInfo", {}), data.get("instructions"), data.get("tools", [])
+        catalog = {k: data[k] for k in ("prompts", "resources", "resourceTemplates") if k in data}
+        return data.get("serverInfo", {}), data.get("instructions"), data.get("tools", []), catalog
     if not command:
         raise SystemExit("error: give the server command after '--' (or use --from-json)")
-    return fetch_tools(command, timeout=args.timeout)
+    info, instructions, tools, catalog = fetch_all(
+        command,
+        timeout=args.timeout,
+        protocol=getattr(args, "protocol", "auto"),
+        catalog=not getattr(args, "tools_only", False),
+    )
+    return info, instructions, tools, catalog
+
+
+def _load_tools(args: argparse.Namespace, command: list[str]) -> tuple[dict, str | None, list]:
+    info, instructions, tools, _ = _load_all(args, command)
+    return info, instructions, tools
 
 
 def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
@@ -55,6 +70,8 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
             file=sys.stderr,
         )
     policy = Policy.load(args.policy)
+    for w in policy.warnings:
+        print(f"[toolpin] policy warning: {w}", file=sys.stderr)
     confirmed = set(args.confirm or [])
     confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
     policy.confirmed_tools = confirmed
@@ -68,7 +85,13 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         peer_tools=_peer_tools(args.peer_lock),
         request_timeout=args.request_timeout,
     )
-    return Proxy(cfg).run()
+    proxy = Proxy(cfg)
+    try:
+        proxy.tel = otel.from_config(args.otel, args.otel_file, proxy.session_id)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return proxy.run()
 
 
 def _peer_tools(paths: list[str] | None) -> dict[str, str]:
@@ -83,10 +106,11 @@ def _peer_tools(paths: list[str] | None) -> dict[str, str]:
 
 
 def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
-    info, instructions, tools = _load_tools(args, command)
-    lock = build_lock(info, instructions, tools)
+    info, instructions, tools, catalog = _load_all(args, command)
+    lock = build_lock(info, instructions, tools, catalog)
     write_lock(args.lock, lock)
-    print(f"wrote {args.lock}: {len(tools)} tools pinned")
+    extra = ", ".join(f"{len(v)} {k}" for k, v in catalog.items())
+    print(f"wrote {args.lock}: {len(tools)} tools pinned" + (f" ({extra})" if extra else ""))
     fs = []
     scr = Screener()
     for t in tools:
@@ -103,11 +127,11 @@ def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
 
 def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
     lock = read_lock(args.lock)
-    info, instructions, tools = _load_tools(args, command)
+    info, instructions, tools, catalog = _load_all(args, command)
     if not args.all and not args.tool:
         print("error: pass --tool NAME (repeatable) or --all", file=sys.stderr)
         return 2
-    new = approve(lock, tools, None if args.all else args.tool)
+    new = approve(lock, tools, None if args.all else args.tool, catalog)
     if args.all:
         new["server"] = build_lock(info, instructions, [])["server"]
     write_lock(args.lock, new)
@@ -118,11 +142,11 @@ def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
 def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
     try:
         lock = read_lock(args.lock)
-        _info, instructions, tools = _load_tools(args, command)
+        _info, instructions, tools, catalog = _load_all(args, command)
     except (OSError, ValueError, MCPError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    drift = compare(lock, tools, instructions)
+    drift = compare(lock, tools, instructions, catalog)
     fs = drift.findings()
     if args.sarif:
         write_sarif(args.sarif, fs, args.lock, "verify")
@@ -209,6 +233,18 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--lock", default=DEFAULT_LOCK, help="lockfile path (default toolpin.lock)")
         sp.add_argument("--from-json", help="read a saved tools/list result instead of a server")
         sp.add_argument("--timeout", type=float, default=20.0)
+        sp.add_argument(
+            "--protocol",
+            choices=["auto", "legacy", "modern"],
+            default="auto",
+            help="MCP protocol era: 'legacy' = initialize handshake (2025), 'modern' = "
+            "stateless 2026-07-28, 'auto' = probe with server/discover first (default)",
+        )
+        sp.add_argument(
+            "--tools-only",
+            action="store_true",
+            help="do not read or pin prompts and resources",
+        )
 
     r = sub.add_parser("run", help="proxy a stdio MCP server: toolpin run [opts] -- cmd ...")
     r.add_argument("--lock", help="lockfile (default: ./toolpin.lock if present)")
@@ -242,6 +278,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="answer the client with an error if the server has not replied in time (0 = off)",
     )
+    r.add_argument(
+        "--otel",
+        choices=list(otel.MODES),
+        default=None,
+        help="OpenTelemetry export: off (default), file (JSONL spans, offline) or otlp "
+        "(needs toolpin[otel] and OTEL_EXPORTER_OTLP_ENDPOINT); env TOOLPIN_OTEL",
+    )
+    r.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
 

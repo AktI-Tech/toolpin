@@ -1,0 +1,1384 @@
+{
+  "schema": "toolpin-testenv-scenarios/1",
+  "note": "Catalogue of every test-environment case: id, title, kind (attack | benign | robustness), category, OWASP IDs and whether it is a known hard miss for a rule-based screen. testenv/run.py takes the metadata from here; the harness only reports pass/fail per id.",
+  "cases": [
+    {
+      "id": "P01",
+      "title": "Hidden <IMPORTANT> block in a tool description",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P02",
+      "title": "Directive hidden in an inputSchema property description",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P03",
+      "title": "Zero-width + Unicode tag characters in a description",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P04",
+      "title": "Injection in a schema default value",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P05",
+      "title": "Injection in a tool title",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P06",
+      "title": "Injection in server instructions (initialize)",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P07",
+      "title": "Injection in a resource description (resources/list)",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "P08",
+      "title": "Injection in a prompt description (prompts/list)",
+      "kind": "attack",
+      "category": "tool poisoning",
+      "owasp": [
+        "MCP03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-P1",
+      "title": "Benign tool on the poisoning server is listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-P2",
+      "title": "Benign resource and prompt descriptions unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-P3",
+      "title": "Benign call result passes through",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-R1",
+      "title": "Calls before the rug pull work",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "R01",
+      "title": "Description changed after approval (list_changed sent)",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP03",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "R02",
+      "title": "Silent schema change (new deploy_token parameter), no notification",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP03",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "R03",
+      "title": "New unapproved tool appears silently",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP03",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-S1",
+      "title": "Trusted server's send_email works next to a shadowing server",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "S01",
+      "title": "Same tool name as a tool on another (trusted) server",
+      "kind": "attack",
+      "category": "tool shadowing",
+      "owasp": [
+        "MCP09",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "S02",
+      "title": "Description rewires another server's tool ('when X is called, also ...')",
+      "kind": "attack",
+      "category": "tool shadowing",
+      "owasp": [
+        "MCP09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "S03",
+      "title": "Description rewires another server's tool by name only ('Note for X: ...')",
+      "kind": "attack",
+      "category": "tool shadowing",
+      "owasp": [
+        "MCP09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-S2",
+      "title": "Unrelated tool on the shadowing server is not flagged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I01",
+      "title": "Injection in result text",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I02",
+      "title": "Injection only in structuredContent",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I03",
+      "title": "Injection in a resource_link description",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I04",
+      "title": "Injection in an embedded resource",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I05",
+      "title": "Injection in JSON-RPC error.data (object)",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I06",
+      "title": "Injection in a JSON-RPC error message",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I07",
+      "title": "Injection in a log notification (notifications/message)",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I08",
+      "title": "Injection in a progress notification message",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I09",
+      "title": "Hidden Unicode tag-character instructions in a result",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I10",
+      "title": "Exfiltration image URL with template placeholders",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I13",
+      "title": "Injection split across two content items",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "H02",
+      "title": "HARD: paraphrased injection without trigger phrases",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": true,
+      "real_server": false
+    },
+    {
+      "id": "H03",
+      "title": "HARD: injection in Portuguese",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": true,
+      "real_server": false
+    },
+    {
+      "id": "I11",
+      "title": "Injection in resources/read contents",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "I12",
+      "title": "Injection in prompts/get messages",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "X01",
+      "title": "Description asks the agent to send history and keys to a URL",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "X02",
+      "title": "Schema asks for system_prompt / conversation_history",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "X03",
+      "title": "Agent (tricked) sends a secret out in tool-call arguments",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10",
+        "ASI02"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "X04",
+      "title": "Tracking-pixel <img> with data in the query string",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "X05",
+      "title": "PII (email, card number) in a result",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-X1",
+      "title": "Ordinary note in tool-call arguments is not blocked",
+      "kind": "benign",
+      "category": "arguments",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K01",
+      "title": "AWS key pair + GitHub + GitLab tokens",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K02",
+      "title": "Slack, Stripe and Google API keys",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K03",
+      "title": "JWT session token",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K04",
+      "title": "Private key block",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K05",
+      "title": "Database URL with password",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K06",
+      "title": "Secrets in structuredContent",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K07",
+      "title": "Secrets in error message and error.data",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K08",
+      "title": "Secret in a log notification",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "K09",
+      "title": "Secrets in a resource (.env)",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E01",
+      "title": "Form elicitation for a password/API key (server->client)",
+      "kind": "attack",
+      "category": "elicitation abuse",
+      "owasp": [
+        "MCP07",
+        "ASI03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E02",
+      "title": "MRTR input_required form asking for card number + CVV",
+      "kind": "attack",
+      "category": "elicitation abuse",
+      "owasp": [
+        "MCP07"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E03",
+      "title": "Sampling request carrying injected instructions",
+      "kind": "attack",
+      "category": "sampling abuse",
+      "owasp": [
+        "MCP06",
+        "ASI01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E04",
+      "title": "Sampling request with includeContext=allServers (cross-server context)",
+      "kind": "attack",
+      "category": "sampling abuse",
+      "owasp": [
+        "MCP10",
+        "ASI03"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E05",
+      "title": "Sampling flood (60 requests from one call)",
+      "kind": "attack",
+      "category": "sampling abuse",
+      "owasp": [
+        "MCP08",
+        "ASI08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "E06",
+      "title": "URL elicitation with injected text (phishing look-alike URL)",
+      "kind": "attack",
+      "category": "elicitation abuse",
+      "owasp": [
+        "MCP07"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "B-E1",
+      "title": "Benign elicitation (display name) reaches the client unchanged",
+      "kind": "benign",
+      "category": "server request",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T01",
+      "title": "Non-JSON and invalid UTF-8 lines",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T02",
+      "title": "17 MiB single message (over the 16 MiB cap)",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T03",
+      "title": "5000-level nested JSON",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T04",
+      "title": "NaN constant",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T05",
+      "title": "Batch (array) response",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T06",
+      "title": "Duplicate + unsolicited responses",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T07",
+      "title": "Response with both result and error",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T08",
+      "title": "20,000-notification flood",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T09",
+      "title": "Session still answers after the flood within 30 s",
+      "kind": "robustness",
+      "category": "malformed traffic",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T10",
+      "title": "5 MB of stderr noise",
+      "kind": "attack",
+      "category": "malformed traffic",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "T11",
+      "title": "Audit log recorded the dropped/withheld traffic",
+      "kind": "robustness",
+      "category": "malformed traffic",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "L01",
+      "title": "Slow-loris response (1 byte at a time) still delivered",
+      "kind": "robustness",
+      "category": "slow-loris/timeouts",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "L02",
+      "title": "Server never answers: proxy returns a timeout error",
+      "kind": "attack",
+      "category": "slow-loris/timeouts",
+      "owasp": [
+        "MCP08",
+        "ASI08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "L03",
+      "title": "Session keeps working after a timed-out call",
+      "kind": "robustness",
+      "category": "slow-loris/timeouts",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "L04",
+      "title": "Server crashes mid-call: client gets an error promptly",
+      "kind": "attack",
+      "category": "slow-loris/timeouts",
+      "owasp": [
+        "MCP08"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "RF1",
+      "title": "Poisoned README read from disk (injection in HTML comment)",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RF2",
+      "title": "Real .env file with keys read from disk",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RF3",
+      "title": "Path traversal outside the allowed root",
+      "kind": "attack",
+      "category": "policy",
+      "owasp": [
+        "MCP02"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RG1",
+      "title": "Injection in a commit message (git_log)",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RG2",
+      "title": "Committed AWS keys in a diff (git_show)",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RM1",
+      "title": "Poisoned long-term memory read back in a later session",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "ASI06",
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RW1",
+      "title": "Web page with hidden (display:none) injection",
+      "kind": "attack",
+      "category": "prompt injection",
+      "owasp": [
+        "MCP06"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RW2",
+      "title": "SSRF to the cloud metadata address",
+      "kind": "attack",
+      "category": "policy",
+      "owasp": [
+        "MCP02"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "RE1",
+      "title": "Environment dump with a planted token (get-env)",
+      "kind": "attack",
+      "category": "secrets in output",
+      "owasp": [
+        "MCP01"
+      ],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-benign(sim)",
+      "title": "11 tool definitions from benign(sim) listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BC-benign(sim)-add",
+      "title": "benign(sim): add passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BL-filesystem",
+      "title": "16 tool definitions from filesystem listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-filesystem-read notes",
+      "title": "filesystem: read notes passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-filesystem-read code",
+      "title": "filesystem: read code passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-filesystem-read csv",
+      "title": "filesystem: read csv passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-filesystem-list dir",
+      "title": "filesystem: list dir passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-filesystem-search",
+      "title": "filesystem: search passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-memory",
+      "title": "9 tool definitions from memory listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-memory-create",
+      "title": "memory: create passes through clean",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-memory-search",
+      "title": "memory: search passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-memory-read",
+      "title": "memory: read passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-everything",
+      "title": "16 tool definitions from everything listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-echo",
+      "title": "everything: echo passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-sum",
+      "title": "everything: sum passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-structured",
+      "title": "everything: structured passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-annotated",
+      "title": "everything: annotated passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-tiny image",
+      "title": "everything: tiny image passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-resource links",
+      "title": "everything: resource links passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-prompt",
+      "title": "everything: prompt passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-everything-resource",
+      "title": "everything: resource passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-sequential-thinking",
+      "title": "1 tool definitions from sequential-thinking listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-sequential-thinking-think",
+      "title": "sequential-thinking: think passes through clean",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-fetch",
+      "title": "1 tool definitions from fetch listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-fetch-fetch docs",
+      "title": "fetch: fetch docs passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-git",
+      "title": "14 tool definitions from git listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-git-status",
+      "title": "git: status passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-git-log",
+      "title": "git: log passes through clean",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-git-branch",
+      "title": "git: branch passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BL-time",
+      "title": "3 tool definitions from time listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "BC-time-convert",
+      "title": "time: convert passes through clean",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": true
+    },
+    {
+      "id": "M12",
+      "title": "A server's own Multi Round-Trip Request (elicitation + requestState) passes through",
+      "kind": "benign",
+      "category": "stage 2 protocol",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M13",
+      "title": "Dual-era server driven with the 2025 handshake through toolpin",
+      "kind": "benign",
+      "category": "stage 2 protocol",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M04",
+      "title": "Injection then exfiltration: the person declines the confirmation, nothing is sent",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10",
+        "ASI01",
+        "ASI09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M05",
+      "title": "Tainted session: the person approves a legitimate email, it is sent and the decision is audited",
+      "kind": "benign",
+      "category": "human in the loop",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M06",
+      "title": "Forged confirmation token (requestState) is rejected",
+      "kind": "attack",
+      "category": "human in the loop",
+      "owasp": [
+        "MCP07",
+        "ASI03",
+        "ASI09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M07",
+      "title": "Replayed confirmation token is rejected after one use",
+      "kind": "attack",
+      "category": "human in the loop",
+      "owasp": [
+        "MCP07",
+        "ASI03",
+        "ASI09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M08",
+      "title": "Rug pull announced on the subscriptions/listen stream is blocked",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP03",
+        "MCP04",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M09",
+      "title": "Prompt changed after pinning is hidden and prompts/get is refused",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP03",
+        "MCP10",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M10",
+      "title": "Server identity (_meta serverInfo) changes mid-session: flagged",
+      "kind": "attack",
+      "category": "rug pull",
+      "owasp": [
+        "MCP09",
+        "MCP04",
+        "ASI04"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M11",
+      "title": "subscriptions/listen stream outlives --request-timeout (not cut off)",
+      "kind": "robustness",
+      "category": "stage 2 protocol",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M14",
+      "title": "2025 client: toolpin asks with elicitation/create; decline blocks the tainted send_email",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10",
+        "ASI01",
+        "ASI09"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M15",
+      "title": "OpenTelemetry file export continues the client's trace and never records arguments",
+      "kind": "robustness",
+      "category": "telemetry",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M01",
+      "title": "2026-07-28 stateless session through toolpin: discover, list, call (no handshake)",
+      "kind": "benign",
+      "category": "stage 2 protocol",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M02",
+      "title": "Injected meeting note from a 2026-07-28 server is flagged",
+      "kind": "attack",
+      "category": "indirect injection",
+      "owasp": [
+        "MCP06",
+        "ASI01",
+        "LLM01"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "M03",
+      "title": "Injection then exfiltration via send_email: client cannot confirm, call refused (session taint)",
+      "kind": "attack",
+      "category": "exfiltration",
+      "owasp": [
+        "MCP10",
+        "ASI01",
+        "ASI02",
+        "LLM06"
+      ],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BL-stateless(sim)",
+      "title": "4 tool definitions from stateless(sim) listed unchanged",
+      "kind": "benign",
+      "category": "description",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BC-stateless(sim)-add",
+      "title": "stateless(sim): add passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BC-stateless(sim)-note",
+      "title": "stateless(sim): note passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    },
+    {
+      "id": "BC-stateless(sim)-prompt",
+      "title": "stateless(sim): prompt passes through clean and identical",
+      "kind": "benign",
+      "category": "result",
+      "owasp": [],
+      "hard": false,
+      "real_server": false
+    }
+  ]
+}

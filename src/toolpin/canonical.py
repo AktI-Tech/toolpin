@@ -31,3 +31,17 @@ def tool_fingerprint(tool: dict) -> str:
     """Hash of the security-relevant parts of a tool definition."""
     subset = {k: tool[k] for k in PINNED_TOOL_FIELDS if k in tool}
     return "sha256:" + sha256_hex(subset)
+
+
+# Prompts, resources and resource templates: the fields a client shows or a model reads.
+PINNED_CATALOG_FIELDS = {
+    "prompts": ("name", "title", "description", "arguments"),
+    "resources": ("uri", "name", "title", "description", "mimeType"),
+    "resourceTemplates": ("uriTemplate", "name", "title", "description", "mimeType"),
+}
+CATALOG_ID = {"prompts": "name", "resources": "uri", "resourceTemplates": "uriTemplate"}
+
+
+def catalog_fingerprint(kind: str, item: dict) -> str:
+    subset = {k: item[k] for k in PINNED_CATALOG_FIELDS[kind] if k in item}
+    return "sha256:" + sha256_hex(subset)

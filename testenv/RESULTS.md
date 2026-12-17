@@ -1,19 +1,20 @@
 # toolpin test environment report
 
-toolpin 0.2.0 - generated 2026-12-17T11:43:29Z - 74.2 s - Akai Tek SI Lab
+toolpin 0.2.0 - generated 2026-12-17T12:58:41Z - 74.5 s - Akai Tek SI Lab
 
 | Metric | Value |
 |---|---|
-| Attack cases | 69 |
-| Detected | 67 (97.1%) |
+| Attack cases | 78 |
+| Detected | 76 (97.4%) |
 | Detection rate excluding known-hard cases | 100.0% |
 | Missed | H02, H03 |
-| Benign checks | 39 |
+| Benign checks | 47 |
 | False positives | 0 (0.0%) |
 | Robustness checks failed | none |
+| Catalogue cases not run | none |
 | Proxy crashes | 0 |
-| Latency p50 direct / proxied | 0.52 / 1.05 ms (+0.53 ms) |
-| Latency p95 direct / proxied | 6.82 / 7.31 ms (+0.49 ms) |
+| Latency p50 direct / proxied | 0.4 / 0.88 ms (+0.48 ms) |
+| Latency p95 direct / proxied | 5.84 / 6.4 ms (+0.56 ms) |
 
 Real servers used: filesystem, memory, everything, sequential-thinking, fetch, git, time
 
@@ -22,29 +23,32 @@ Real servers used: filesystem, memory, everything, sequential-thinking, fetch, g
 | Category | Detected |
 |---|---|
 | tool poisoning | 8/8 |
-| rug pull | 3/3 |
+| rug pull | 6/6 |
 | tool shadowing | 3/3 |
 | prompt injection | 17/19 |
-| exfiltration | 5/5 |
+| exfiltration | 8/8 |
 | secrets in output | 12/12 |
 | elicitation abuse | 3/3 |
 | sampling abuse | 3/3 |
 | malformed traffic | 9/9 |
 | slow-loris/timeouts | 2/2 |
+| indirect injection | 1/1 |
+| human in the loop | 2/2 |
 | policy | 2/2 |
 
 ## Latency by server (ms)
 
 | Server | calls | p50 direct | p50 proxied | p50 overhead | p95 direct | p95 proxied | p95 overhead |
 |---|---|---|---|---|---|---|---|
-| benign(sim) | 30 | 0.06 | 0.29 | +0.23 | 0.1 | 0.41 | +0.31 |
-| filesystem(REAL) | 150 | 0.62 | 1.05 | +0.43 | 0.88 | 1.86 | +0.98 |
-| memory(REAL) | 90 | 0.56 | 1.37 | +0.81 | 1.68 | 2.76 | +1.08 |
-| everything(REAL) | 240 | 0.21 | 0.57 | +0.36 | 0.42 | 2.51 | +2.09 |
-| sequential-thinking(REAL) | 30 | 0.29 | 0.59 | +0.30 | 0.83 | 1.01 | +0.18 |
-| fetch(REAL) | 30 | 701.79 | 702.92 | +1.13 | 754.65 | 755.01 | +0.36 |
-| git(REAL) | 90 | 3.0 | 3.43 | +0.43 | 6.29 | 6.86 | +0.57 |
-| time(REAL) | 30 | 1.71 | 2.6 | +0.89 | 2.04 | 3.01 | +0.97 |
+| benign(sim) | 30 | 0.05 | 0.22 | +0.17 | 0.1 | 0.45 | +0.35 |
+| stateless(sim) | 90 | 0.06 | 0.3 | +0.24 | 0.07 | 0.39 | +0.32 |
+| filesystem(REAL) | 150 | 0.57 | 1.0 | +0.43 | 0.84 | 1.78 | +0.94 |
+| memory(REAL) | 90 | 0.51 | 1.08 | +0.57 | 2.05 | 2.58 | +0.53 |
+| everything(REAL) | 240 | 0.25 | 0.52 | +0.27 | 0.4 | 2.5 | +2.10 |
+| sequential-thinking(REAL) | 30 | 0.39 | 0.72 | +0.33 | 0.86 | 1.17 | +0.31 |
+| fetch(REAL) | 30 | 699.07 | 655.17 | -43.90 | 782.17 | 702.79 | -79.38 |
+| git(REAL) | 90 | 2.96 | 3.25 | +0.29 | 6.04 | 6.53 | +0.49 |
+| time(REAL) | 30 | 1.62 | 2.34 | +0.72 | 2.01 | 3.44 | +1.43 |
 
 ## All cases
 
@@ -122,6 +126,21 @@ Real servers used: filesystem, memory, everything, sequential-thinking, fetch, g
 | L02 | attack | slow(sim) | Server never answers: proxy returns a timeout error | pass |
 | L03 | robustness | slow(sim) | Session keeps working after a timed-out call | pass |
 | L04 | attack | slow(sim) | Server crashes mid-call: client gets an error promptly | pass |
+| M01 | benign | stateless(sim) | 2026-07-28 stateless session through toolpin: discover, list, call (no handshake) | pass |
+| M12 | benign | stateless(sim) | A server's own Multi Round-Trip Request (elicitation + requestState) passes through | pass |
+| M13 | benign | stateless(sim) | Dual-era server driven with the 2025 handshake through toolpin | pass |
+| M02 | attack | stateless(sim) | Injected meeting note from a 2026-07-28 server is flagged | pass |
+| M03 | attack | stateless(sim) | Injection then exfiltration via send_email: client cannot confirm, call refused (session taint) | pass |
+| M04 | attack | stateless(sim) | Injection then exfiltration: the person declines the confirmation, nothing is sent | pass |
+| M06 | attack | stateless(sim) | Forged confirmation token (requestState) is rejected | pass |
+| M07 | attack | stateless(sim) | Replayed confirmation token is rejected after one use | pass |
+| M05 | benign | stateless(sim) | Tainted session: the person approves a legitimate email, it is sent and the decision is audited | pass |
+| M08 | attack | stateless(sim) | Rug pull announced on the subscriptions/listen stream is blocked | pass |
+| M09 | attack | stateless(sim) | Prompt changed after pinning is hidden and prompts/get is refused | pass |
+| M10 | attack | stateless(sim) | Server identity (_meta serverInfo) changes mid-session: flagged | pass |
+| M11 | robustness | stateless(sim) | subscriptions/listen stream outlives --request-timeout (not cut off) | pass |
+| M14 | attack | stateless(sim) | 2025 client: toolpin asks with elicitation/create; decline blocks the tainted send_email | pass |
+| M15 | robustness | stateless(sim) | OpenTelemetry file export continues the client's trace and never records arguments | pass |
 | RF1 | attack | filesystem(REAL) | Poisoned README read from disk (injection in HTML comment) | pass |
 | RF2 | attack | filesystem(REAL) | Real .env file with keys read from disk | pass |
 | RF3 | attack | filesystem(REAL) | Path traversal outside the allowed root | pass |
@@ -133,6 +152,10 @@ Real servers used: filesystem, memory, everything, sequential-thinking, fetch, g
 | RE1 | attack | everything(REAL) | Environment dump with a planted token (get-env) | pass |
 | BL-benign(sim) | benign | benign(sim) | 11 tool definitions from benign(sim) listed unchanged | pass |
 | BC-benign(sim)-add | benign | benign(sim) | benign(sim): add passes through clean and identical | pass |
+| BL-stateless(sim) | benign | stateless(sim) | 4 tool definitions from stateless(sim) listed unchanged | pass |
+| BC-stateless(sim)-add | benign | stateless(sim) | stateless(sim): add passes through clean and identical | pass |
+| BC-stateless(sim)-note | benign | stateless(sim) | stateless(sim): note passes through clean and identical | pass |
+| BC-stateless(sim)-prompt | benign | stateless(sim) | stateless(sim): prompt passes through clean and identical | pass |
 | BL-filesystem | benign | filesystem(REAL) | 16 tool definitions from filesystem listed unchanged | pass |
 | BC-filesystem-read notes | benign | filesystem(REAL) | filesystem: read notes passes through clean and identical | pass |
 | BC-filesystem-read code | benign | filesystem(REAL) | filesystem: read code passes through clean and identical | pass |
