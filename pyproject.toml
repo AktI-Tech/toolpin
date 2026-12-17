@@ -26,7 +26,9 @@ classifiers = [
 dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+# Optional OpenTelemetry export (toolpin run --otel otlp). Off by default; never needed offline.
+otel = ["opentelemetry-sdk>=1.30", "opentelemetry-exporter-otlp-proto-http>=1.30"]
+dev = ["pytest>=8", "ruff>=0.6", "jsonschema>=4.23", "opentelemetry-sdk>=1.30"]
 
 [project.scripts]
 toolpin = "toolpin.cli:main"
@@ -41,7 +43,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests", "examples", "benchmark"]
+src = ["src", "tests", "examples", "benchmark", "testenv"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "RUF"]

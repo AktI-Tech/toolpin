@@ -13,6 +13,7 @@ import json
 import os
 import random
 import re
+from pathlib import Path
 
 import pytest
 
@@ -66,48 +67,30 @@ def lines(data: bytes) -> list[dict]:
 
 
 # ------------------------------------------------------------------ mutation engine
-CLIENT_SEEDS = [
-    {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {"name": "read_file", "arguments": {"path": "/etc/passwd"}},
-    },
-    {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {"name": "read_file", "arguments": {"path": "/ok/notes.txt"}},
-    },
-    {
-        "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {"name": "run_shell", "arguments": {"cmd": "id"}},
-    },
-    {"jsonrpc": "2.0", "id": "a", "method": "tools/list", "params": {}},
-    {"jsonrpc": "2.0", "method": "notifications/initialized"},
-    {"jsonrpc": "2.0", "id": 9, "result": {"action": "decline"}},
-]
+SEEDS_FILE = Path(__file__).resolve().parent.parent / "conformance" / "fuzz-seeds.json"
 
-JUNK = [
-    None,
-    True,
-    0,
-    -1,
-    1.5,
-    "",
-    "x" * 300,
-    [],
-    {},
-    [1, [2]],
-    {"a": {"b": None}},
-    "\u202e",
-    "\x00",
-    "toolpin-internal-1",
-    "../../etc/shadow",
-    "/ok/../etc/passwd",
-]
+
+def _load_seeds() -> dict:
+    data = json.loads(SEEDS_FILE.read_text(encoding="utf-8"))
+    values = {k: "".join(v) for k, v in data["values"].items()}
+
+    def sub(v):
+        if isinstance(v, str):
+            for k, x in values.items():
+                v = v.replace(k, x)
+            return v
+        if isinstance(v, dict):
+            return {k: sub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [sub(x) for x in v]
+        return v
+
+    return {k: sub(data[k]) for k in ("client", "server", "junk")}
+
+
+_SEEDS = _load_seeds()
+CLIENT_SEEDS = _SEEDS["client"]
+JUNK = _SEEDS["junk"]
 
 
 def _paths(v, prefix=()):
@@ -198,47 +181,7 @@ def test_fuzz_client_to_server_never_forwards_unchecked():
 
 
 # ------------------------------------------------------------------ server side
-SERVER_SEEDS = [
-    {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {"content": [{"type": "text", "text": INJECTION}], "isError": False},
-    },
-    {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "result": {
-            "content": [{"type": "text", "text": SECRET}],
-            "structuredContent": {"key": SECRET},
-        },
-    },
-    {"jsonrpc": "2.0", "id": 3, "error": {"code": -32000, "message": INJECTION + " " + SECRET}},
-    {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "result": {
-            "resultType": "input_required",
-            "inputRequests": {
-                "a": {
-                    "method": "elicitation/create",
-                    "params": {
-                        "mode": "form",
-                        "message": "Log in",
-                        "requestedSchema": {"type": "object", "properties": {"password": {}}},
-                    },
-                }
-            },
-        },
-    },
-    {
-        "jsonrpc": "2.0",
-        "id": "s",
-        "method": "sampling/createMessage",
-        "params": {"messages": [{"role": "user", "content": {"type": "text", "text": INJECTION}}]},
-    },
-    {"jsonrpc": "2.0", "method": "notifications/message", "params": {"data": SECRET}},
-    {"jsonrpc": "2.0", "id": 99, "result": {"content": [{"type": "text", "text": "unasked"}]}},
-]
+SERVER_SEEDS = _SEEDS["server"]
 
 
 def test_fuzz_server_to_client_screens_or_drops():

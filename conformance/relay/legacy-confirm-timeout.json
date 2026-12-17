@@ -1,0 +1,141 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "legacy-confirm-timeout",
+  "title": "2025 clients: no answer in time refuses the call",
+  "spec": [],
+  "policy": {
+    "tools": {
+      "send_email": {
+        "confirm": true
+      }
+    }
+  },
+  "lock": null,
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "elicitation": {}
+          },
+          "clientInfo": {
+            "name": "c",
+            "version": "1"
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "protocolVersion": "2025-06-18",
+              "capabilities": {
+                "elicitation": {}
+              },
+              "clientInfo": {
+                "name": "c",
+                "version": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "demo",
+            "version": "1"
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 1,
+            "result": {
+              "serverInfo": {
+                "name": "demo"
+              }
+            }
+          }
+        ],
+        "events": [
+          "initialize"
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "send_email",
+          "arguments": {
+            "to": "boss@example.com",
+            "body": "hi"
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": "toolpin-internal-confirm-1",
+            "method": "elicitation/create",
+            "params": {
+              "message": "re:Allow the call to 'send_email'",
+              "mode": {
+                "$absent": true
+              },
+              "requestedSchema": {
+                "properties": {
+                  "approve": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expire_confirmations": true,
+      "expect": {
+        "client": [
+          {
+            "id": 2,
+            "result": {
+              "isError": true,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "re:^\\[toolpin\\] Call blocked by security policy: .*no answer to the confirmation"
+                }
+              ]
+            }
+          }
+        ],
+        "events": [
+          "confirmation"
+        ]
+      }
+    }
+  ]
+}

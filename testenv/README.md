@@ -10,7 +10,9 @@ python testenv/run.py --no-real   # simulated servers only, no Node or network n
 make testenv                      # the same, if you have make
 ```
 
-It needs Python 3.11+ with toolpin's dependencies (`pip install -e ".[dev]"`). The real servers need Node 20+ and npm. Docker is not needed and no Docker setup is provided. Reports go to `testenv/reports/report.json` (machine-readable) and `testenv/reports/report.md`. The exit code is 1 if any attack case that is not marked "hard" is missed, any benign check is flagged, any robustness check fails, or the proxy crashes. [RESULTS.md](RESULTS.md) is a snapshot of a full run.
+It needs Python 3.11+ with toolpin's dependencies (`pip install -e ".[dev]"`). The real servers need Node 20+ and npm. Docker is not needed and no Docker setup is provided. Reports go to `testenv/reports/report.json` (machine-readable) and `testenv/reports/report.md`. The exit code is 1 if any attack case that is not marked "hard" is missed, any benign check is flagged, any robustness check fails, a case in the catalogue did not run, or the proxy crashes. [RESULTS.md](RESULTS.md) is a snapshot of a full run.
+
+Case metadata (title, kind, category, OWASP IDs, whether it is a known-hard case) lives in [scenarios.json](scenarios.json), a plain data file, so another implementation can reuse the catalogue. `TOOLPIN_CMD` (for example `TOOLPIN_CMD=target/release/toolpin`) runs the whole environment against another toolpin build; the default is `python -m toolpin` from this checkout.
 
 ## What is real and what is simulated
 
@@ -28,6 +30,7 @@ It needs Python 3.11+ with toolpin's dependencies (`pip install -e ".[dev]"`). T
 | `sim/chaos_server.py` | Simulated | Malformed traffic: garbage and invalid UTF-8, a 17 MiB line, 5000-level nesting, NaN, batch arrays, duplicate and unsolicited responses, a 20,000-notification flood, stderr noise |
 | `sim/slow_server.py` | Simulated | Slow-loris byte-by-byte responses, a call that never returns, and a crash in the middle of a call |
 | `examples/servers/benign_server.py` | Simulated (benign) | False-positive and latency baseline |
+| `examples/servers/stateless_server.py` | Simulated | The 2026-07-28 stateless protocol (cases M01 to M15): discover, multi round-trip requests, `subscriptions/listen`; with `--attack`, injection followed by an exfiltration attempt (session taint), declined, forged and replayed confirmations, a rug pull announced on the listen stream, a changed prompt and a mid-session identity change; OpenTelemetry file export; and a 2025 client confirming through `elicitation/create`. Also a benign latency workload |
 
 Every simulated attack is staged: the simulated servers only return text, never touch your files or the network, and every secret is a well-known fake value assembled at runtime (`sim/fakesecrets.py`). The real servers run unmodified; only the data they read was planted by the harness in a temporary directory. The real servers are the open-source MCP reference implementations. They are good stand-ins for protocol behaviour, but they are not hostile, so every attack involving them comes from data, not from server code.
 

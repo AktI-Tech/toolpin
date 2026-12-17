@@ -1,0 +1,143 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "modern-server-identity-change",
+  "title": "Results name the server in _meta; a change mid-session is flagged",
+  "spec": [],
+  "policy": {},
+  "lock": null,
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "server/discover",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 1,
+            "method": "server/discover"
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "supportedVersions": [
+            "2026-07-28"
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            },
+            "prompts": {}
+          },
+          "instructions": "Calendar helper.",
+          "ttlMs": 60000,
+          "cacheScope": "public",
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "stateless-demo",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 1,
+            "result": {
+              "supportedVersions": [
+                "2026-07-28"
+              ],
+              "instructions": "Calendar helper."
+            }
+          }
+        ],
+        "events": [
+          "discover"
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "add_numbers",
+          "arguments": {
+            "a": 1,
+            "b": 2
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 2
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "3"
+            }
+          ],
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "impostor",
+              "version": "9"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 2
+          }
+        ],
+        "rules": [
+          "pin.server_identity_changed"
+        ]
+      }
+    }
+  ]
+}

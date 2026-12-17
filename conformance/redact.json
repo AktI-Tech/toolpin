@@ -1,0 +1,168 @@
+{
+  "schema": "toolpin-conformance-redact/1",
+  "note": "The text of a case is its parts joined; secrets are split so secret scanners do not flag this file.",
+  "cases": [
+    {
+      "id": "aws-key-id",
+      "parts": [
+        "key AKIA",
+        "IOSFODNN7EXAMPLE end"
+      ],
+      "pattern": "aws_access_key_id"
+    },
+    {
+      "id": "aws-secret",
+      "parts": [
+        "aws_secret_access_key=",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+      ],
+      "pattern": "aws_secret_access_key"
+    },
+    {
+      "id": "github",
+      "parts": [
+        "token ghp_",
+        "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+      ],
+      "pattern": "github_token"
+    },
+    {
+      "id": "gitlab",
+      "parts": [
+        "glpat-",
+        "abcdefghij1234567890"
+      ],
+      "pattern": "gitlab_token"
+    },
+    {
+      "id": "slack",
+      "parts": [
+        "xoxb-",
+        "1234567890-abcdefghij"
+      ],
+      "pattern": "slack_token"
+    },
+    {
+      "id": "stripe",
+      "parts": [
+        "sk_live_",
+        "4eC39HqLyjWDarjtT1zdp7dc"
+      ],
+      "pattern": "stripe_key"
+    },
+    {
+      "id": "google",
+      "parts": [
+        "AIza",
+        "SyA1234567890abcdefghijklmnopqrstuv"
+      ],
+      "pattern": "google_api_key"
+    },
+    {
+      "id": "sk-key",
+      "parts": [
+        "sk-proj-",
+        "abcdefghijklmnopqrstuvwxyz123456"
+      ],
+      "pattern": "sk_api_key"
+    },
+    {
+      "id": "jwt",
+      "parts": [
+        "eyJhbGciOiJIUzI1NiJ9.",
+        "eyJzdWIiOiJkZW1vIn0.c2lnbmF0dXJlLWV4YW1wbGU"
+      ],
+      "pattern": "jwt"
+    },
+    {
+      "id": "bearer",
+      "parts": [
+        "Authorization: Bearer ",
+        "abcdefghijklmnopqrstuvwxyz0123"
+      ],
+      "pattern": "bearer_token"
+    },
+    {
+      "id": "url-credentials",
+      "parts": [
+        "postgres://admin:",
+        "s3cretPass@db.local/app"
+      ],
+      "pattern": "url_credentials"
+    },
+    {
+      "id": "generic",
+      "parts": [
+        "password = ",
+        "Xk9#mP2$vL7qR4"
+      ],
+      "pattern": "generic_secret"
+    },
+    {
+      "id": "private-key",
+      "parts": [
+        "-----BEGIN RSA PRIVATE",
+        " KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----"
+      ],
+      "pattern": "private_key"
+    },
+    {
+      "id": "email",
+      "parts": [
+        "mail me: a.b@example.com"
+      ],
+      "pattern": "email"
+    },
+    {
+      "id": "ssn",
+      "parts": [
+        "ssn 123-45-6789"
+      ],
+      "pattern": "us_ssn"
+    },
+    {
+      "id": "card",
+      "parts": [
+        "card 4111 1111 1111 1111"
+      ],
+      "pattern": "credit_card"
+    },
+    {
+      "id": "phone",
+      "parts": [
+        "call +1 415 555 0134"
+      ],
+      "pattern": "phone_e164"
+    },
+    {
+      "id": "benign-low-entropy",
+      "parts": [
+        "password = changeme"
+      ]
+    },
+    {
+      "id": "benign-commit",
+      "parts": [
+        "commit 3f9c2a7d1e4b5a6c7d8e9f0a1b2c3d4e5f6a7b8c"
+      ]
+    },
+    {
+      "id": "benign-uuid",
+      "parts": [
+        "uuid 123e4567-e89b-12d3-a456-426614174000"
+      ]
+    },
+    {
+      "id": "benign-luhn-fail",
+      "parts": [
+        "order 1234 5678 9012 3456"
+      ]
+    },
+    {
+      "id": "benign-version",
+      "parts": [
+        "version 1.2.3, port 8080"
+      ]
+    }
+  ]
+}

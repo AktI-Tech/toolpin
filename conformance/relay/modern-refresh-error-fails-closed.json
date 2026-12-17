@@ -1,0 +1,159 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "modern-refresh-error-fails-closed",
+  "title": "2026-07-28: if toolpin's own tools/list fails, calls fail closed",
+  "spec": [],
+  "policy": {},
+  "lock": {
+    "server": {
+      "name": "stateless-demo",
+      "version": "1.0.0"
+    },
+    "instructions": "Calendar helper.",
+    "tools": [
+      {
+        "name": "get_note",
+        "description": "Read a meeting note by id.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "send_email",
+        "description": "Send an email to a colleague.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "to": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "add_numbers",
+        "description": "Add two numbers.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        }
+      }
+    ]
+  },
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "server/discover",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "id": 1,
+            "method": "server/discover"
+          },
+          {
+            "id": "toolpin-internal-1",
+            "method": "tools/list"
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": "toolpin-internal-1",
+        "error": {
+          "code": -32602,
+          "message": "missing _meta"
+        }
+      },
+      "expect": {
+        "events": [
+          "tools_refresh_failed"
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "add_numbers",
+          "arguments": {
+            "a": 1,
+            "b": 1
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "elicitation": {}
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "conformance-client",
+              "version": "1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 2,
+            "result": {
+              "isError": true,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "re:^\\[toolpin\\] Call blocked by security policy: .*tool 'add_numbers' could not be verified"
+                }
+              ],
+              "resultType": "complete"
+            }
+          }
+        ],
+        "rules": [
+          "pin.new_tool"
+        ]
+      }
+    }
+  ]
+}

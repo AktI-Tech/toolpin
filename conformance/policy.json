@@ -1,0 +1,384 @@
+{
+  "schema": "toolpin-conformance-policy/1",
+  "cases": [
+    {
+      "id": "deny-tool",
+      "policy": {
+        "tools": {
+          "run_shell": {
+            "allow": false
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "run_shell",
+          "allowed": false,
+          "rule": "policy.tool_denied"
+        },
+        {
+          "tool": "other",
+          "allowed": true
+        }
+      ]
+    },
+    {
+      "id": "default-deny",
+      "policy": {
+        "default": "deny",
+        "tools": {
+          "ok": {
+            "allow": true
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "ok",
+          "allowed": true
+        },
+        {
+          "tool": "nope",
+          "allowed": false,
+          "rule": "policy.tool_denied"
+        }
+      ]
+    },
+    {
+      "id": "path-prefixes",
+      "policy": {
+        "tools": {
+          "read_file": {
+            "args": {
+              "path": {
+                "path_prefixes": [
+                  "/workspace/project"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/workspace/project/a.txt"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/workspace/project"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/workspace/project/../../etc/passwd"
+          },
+          "allowed": false,
+          "rule": "policy.arg_path"
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/workspace/projectX/a"
+          },
+          "allowed": false,
+          "rule": "policy.arg_path"
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "relative/a.txt"
+          },
+          "allowed": false,
+          "rule": "policy.arg_path"
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/etc/shadow"
+          },
+          "allowed": false,
+          "rule": "policy.arg_path"
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/workspace/project/a\u0000b"
+          },
+          "allowed": false,
+          "rule": "policy.arg_path"
+        }
+      ]
+    },
+    {
+      "id": "hosts",
+      "policy": {
+        "tools": {
+          "http_get": {
+            "args": {
+              "url": {
+                "hosts": [
+                  "docs.example.com",
+                  "*.example.org"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://docs.example.com/x"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://a.example.org/"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://example.org/"
+          },
+          "allowed": false,
+          "rule": "policy.arg_host"
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://docs.example.com.evil.net/"
+          },
+          "allowed": false,
+          "rule": "policy.arg_host"
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://user:pw@docs.example.com/"
+          },
+          "allowed": false,
+          "rule": "policy.arg_host"
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "ftp://docs.example.com/"
+          },
+          "allowed": false,
+          "rule": "policy.arg_host"
+        },
+        {
+          "tool": "http_get",
+          "arguments": {
+            "url": "https://evil.example/?docs.example.com"
+          },
+          "allowed": false,
+          "rule": "policy.arg_host"
+        }
+      ]
+    },
+    {
+      "id": "regex-fullmatch",
+      "policy": {
+        "tools": {
+          "send_email": {
+            "args": {
+              "to": {
+                "regex": "^[A-Za-z0-9._%+-]+@example\\.com$"
+              }
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "send_email",
+          "arguments": {
+            "to": "a@example.com"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "send_email",
+          "arguments": {
+            "to": "a@example.com.evil.net"
+          },
+          "allowed": false,
+          "rule": "policy.arg_regex"
+        }
+      ]
+    },
+    {
+      "id": "confirm-needs-confirm",
+      "policy": {
+        "tools": {
+          "send_email": {
+            "confirm": true
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "send_email",
+          "arguments": {},
+          "allowed": false,
+          "rule": "policy.confirm_required",
+          "needs_confirm": true
+        }
+      ]
+    },
+    {
+      "id": "annotation-confirm",
+      "policy": {
+        "annotations": {
+          "destructive": "confirm"
+        }
+      },
+      "calls": [
+        {
+          "tool": "drop_table",
+          "tool_def": {
+            "name": "drop_table"
+          },
+          "allowed": false,
+          "needs_confirm": true,
+          "rule": "policy.confirm_required"
+        },
+        {
+          "tool": "list",
+          "tool_def": {
+            "name": "list",
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          "allowed": true
+        }
+      ]
+    },
+    {
+      "id": "annotation-deny-is-not-confirmable",
+      "policy": {
+        "annotations": {
+          "open_world": "deny"
+        }
+      },
+      "calls": [
+        {
+          "tool": "fetch",
+          "tool_def": {
+            "name": "fetch"
+          },
+          "allowed": false,
+          "needs_confirm": false,
+          "rule": "policy.annotation_denied"
+        }
+      ]
+    },
+    {
+      "id": "deny-unknown-args",
+      "policy": {
+        "tools": {
+          "t": {
+            "deny_unknown_args": true,
+            "args": {
+              "a": {
+                "max_length": 3
+              }
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "tool": "t",
+          "arguments": {
+            "a": "abc"
+          },
+          "allowed": true
+        },
+        {
+          "tool": "t",
+          "arguments": {
+            "a": "abcd"
+          },
+          "allowed": false,
+          "rule": "policy.arg_length"
+        },
+        {
+          "tool": "t",
+          "arguments": {
+            "b": "x"
+          },
+          "allowed": false,
+          "rule": "policy.arg_unknown"
+        }
+      ]
+    },
+    {
+      "id": "default-sinks",
+      "policy": {},
+      "calls": [],
+      "sinks": {
+        "send_email": true,
+        "slack_post_message": true,
+        "upload_file": true,
+        "create_transfer": true,
+        "read_file": false,
+        "add_numbers": false,
+        "fetch_page": false,
+        "get_note": false
+      }
+    },
+    {
+      "id": "custom-sinks",
+      "policy": {
+        "taint": {
+          "sinks": [
+            "network_*"
+          ]
+        },
+        "tools": {
+          "fetch_page": {
+            "egress": true
+          },
+          "send_email": {
+            "egress": false
+          }
+        }
+      },
+      "calls": [],
+      "sinks": {
+        "network_request": true,
+        "fetch_page": true,
+        "send_email": false,
+        "upload_file": false
+      }
+    },
+    {
+      "id": "yaml-off-is-off",
+      "policy": {
+        "screening": {
+          "arguments": false
+        },
+        "taint": {
+          "mode": false
+        }
+      },
+      "calls": [],
+      "sinks": {}
+    }
+  ]
+}

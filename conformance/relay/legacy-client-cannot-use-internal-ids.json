@@ -1,0 +1,98 @@
+{
+  "schema": "toolpin-conformance-relay/1",
+  "id": "legacy-client-cannot-use-internal-ids",
+  "title": "A client request may not use toolpin's internal id space",
+  "spec": [],
+  "policy": {},
+  "lock": null,
+  "config": {},
+  "steps": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "elicitation": {}
+          },
+          "clientInfo": {
+            "name": "c",
+            "version": "1"
+          }
+        }
+      },
+      "expect": {
+        "server": [
+          {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "protocolVersion": "2025-06-18",
+              "capabilities": {
+                "elicitation": {}
+              },
+              "clientInfo": {
+                "name": "c",
+                "version": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "server": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "demo",
+            "version": "1"
+          }
+        }
+      },
+      "expect": {
+        "client": [
+          {
+            "id": 1,
+            "result": {
+              "serverInfo": {
+                "name": "demo"
+              }
+            }
+          }
+        ],
+        "events": [
+          "initialize"
+        ]
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": "toolpin-internal-1",
+        "method": "tools/list"
+      },
+      "expect": {
+        "client": [
+          {
+            "id": null,
+            "error": {
+              "code": -32600
+            }
+          }
+        ],
+        "rules": [
+          "relay.malformed"
+        ]
+      }
+    }
+  ]
+}

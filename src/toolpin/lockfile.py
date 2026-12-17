@@ -8,13 +8,41 @@ from pathlib import Path
 from typing import Any
 
 from toolpin import __version__
-from toolpin.canonical import sha256_hex, tool_fingerprint
+from toolpin.canonical import CATALOG_ID, catalog_fingerprint, sha256_hex, tool_fingerprint
 from toolpin.findings import Finding
 
 LOCK_VERSION = 1
+CATALOG_KINDS = ("prompts", "resources", "resourceTemplates")
+# Singular names used in rule ids: pin.new_prompt, pin.changed_resource_template, ...
+KIND_LABEL = {
+    "prompts": "prompt",
+    "resources": "resource",
+    "resourceTemplates": "resource_template",
+}
 
 
-def build_lock(server_info: dict | None, instructions: str | None, tools: list[dict]) -> dict:
+def catalog_entries(kind: str, items: list[dict]) -> dict:
+    key = CATALOG_ID[kind]
+    out = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get(key), str):
+            continue
+        out[item[key]] = {
+            "hash": catalog_fingerprint(kind, item),
+            "name": str(item.get("name") or ""),
+            "description": str(item.get("description") or ""),
+        }
+    return dict(sorted(out.items()))
+
+
+def build_lock(
+    server_info: dict | None,
+    instructions: str | None,
+    tools: list[dict],
+    catalog: dict[str, list[dict]] | None = None,
+) -> dict:
+    """A lockfile (format v1). catalog may hold "prompts", "resources" and
+    "resourceTemplates" lists; each one given is pinned, absent ones are not."""
     entries = {}
     for t in sorted(tools, key=lambda t: t.get("name", "")):
         entries[t["name"]] = {
@@ -31,6 +59,7 @@ def build_lock(server_info: dict | None, instructions: str | None, tools: list[d
             "instructions_sha256": sha256_hex(instructions) if instructions else None,
         },
         "tools": entries,
+        **{k: catalog_entries(k, v) for k, v in (catalog or {}).items() if k in CATALOG_KINDS},
     }
 
 
@@ -53,10 +82,18 @@ class Drift:
     changed: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     instructions_changed: bool = False
+    # (kind, status, id) for prompts/resources/resourceTemplates; status new|changed|removed
+    catalog: list[tuple[str, str, str]] = field(default_factory=list)
 
     @property
     def has_drift(self) -> bool:
-        return bool(self.new or self.changed or self.removed or self.instructions_changed)
+        return bool(
+            self.new
+            or self.changed
+            or self.removed
+            or self.instructions_changed
+            or any(not _dynamic(k, st) for k, st, _ in self.catalog)
+        )
 
     def findings(self) -> list[Finding]:
         out = []
@@ -90,6 +127,15 @@ class Drift:
                     tool=n,
                 )
             )
+        for kind, status, ident in self.catalog:
+            label = KIND_LABEL[kind]
+            sev = "low" if _dynamic(kind, status) else "medium" if status == "removed" else "high"
+            what = {
+                "new": f"new {label} '{ident}' is not in the lockfile",
+                "changed": f"{label} '{ident}' changed since it was pinned (possible rug pull)",
+                "removed": f"pinned {label} '{ident}' disappeared",
+            }[status]
+            out.append(Finding(f"pin.{status}_{label}", sev, what, location="lock"))
         if self.instructions_changed:
             out.append(
                 Finding(
@@ -102,7 +148,33 @@ class Drift:
         return out
 
 
-def compare(lock: dict, tools: list[dict], instructions: str | None = None) -> Drift:
+def _dynamic(kind: str, status: str) -> bool:
+    """New and removed resources are expected (file lists change); they are reported as low."""
+    return kind == "resources" and status in ("new", "removed")
+
+
+def compare_catalog(lock: dict, kind: str, items: list[dict]) -> list[tuple[str, str, str]] | None:
+    """Drift of one catalog kind against the lock; None if the lock does not pin that kind."""
+    pinned = lock.get(kind)
+    if not isinstance(pinned, dict):
+        return None
+    live = catalog_entries(kind, items)
+    out: list[tuple[str, str, str]] = []
+    for ident, entry in live.items():
+        if ident not in pinned:
+            out.append((kind, "new", ident))
+        elif pinned[ident].get("hash") != entry["hash"]:
+            out.append((kind, "changed", ident))
+    out.extend((kind, "removed", i) for i in sorted(set(pinned) - set(live)))
+    return out
+
+
+def compare(
+    lock: dict,
+    tools: list[dict],
+    instructions: str | None = None,
+    catalog: dict[str, list[dict]] | None = None,
+) -> Drift:
     pinned: dict[str, Any] = lock.get("tools", {})
     live = {t["name"]: tool_fingerprint(t) for t in tools}
     d = Drift()
@@ -115,11 +187,19 @@ def compare(lock: dict, tools: list[dict], instructions: str | None = None) -> D
     want = (lock.get("server") or {}).get("instructions_sha256")
     got = sha256_hex(instructions) if instructions else None
     d.instructions_changed = want != got
+    for kind, items in (catalog or {}).items():
+        d.catalog.extend(compare_catalog(lock, kind, items) or [])
     return d
 
 
-def approve(lock: dict, tools: list[dict], names: list[str] | None) -> dict:
-    """Return a new lock with the named tools (or all if names is None) re-pinned."""
+def approve(
+    lock: dict,
+    tools: list[dict],
+    names: list[str] | None,
+    catalog: dict[str, list[dict]] | None = None,
+) -> dict:
+    """Return a new lock with the named tools, prompts or resources (or all if names is None)
+    re-pinned. With names=None, catalog kinds given are pinned from scratch."""
     fresh = build_lock(None, None, tools)["tools"]
     out = json.loads(json.dumps(lock))
     for name, entry in fresh.items():
@@ -127,4 +207,14 @@ def approve(lock: dict, tools: list[dict], names: list[str] | None) -> dict:
             out["tools"][name] = entry
     if names is None:
         out["tools"] = {k: v for k, v in out["tools"].items() if k in fresh}
+    for kind, items in (catalog or {}).items():
+        if kind not in CATALOG_KINDS:
+            continue
+        entries = catalog_entries(kind, items)
+        if names is None:
+            out[kind] = entries
+        elif isinstance(out.get(kind), dict):
+            for ident, entry in entries.items():
+                if ident in names:
+                    out[kind][ident] = entry
     return out

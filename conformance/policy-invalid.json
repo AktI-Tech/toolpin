@@ -1,0 +1,117 @@
+{
+  "schema": "toolpin-conformance-policy-invalid/1",
+  "cases": [
+    {
+      "id": "unknown-top-level",
+      "policy": {
+        "tool": {}
+      },
+      "error": "unknown top-level keys"
+    },
+    {
+      "id": "bad-version",
+      "policy": {
+        "version": 2
+      },
+      "error": "unsupported policy version"
+    },
+    {
+      "id": "bad-default",
+      "policy": {
+        "default": "maybe"
+      },
+      "error": "default must be"
+    },
+    {
+      "id": "bad-screen-mode",
+      "policy": {
+        "screening": {
+          "results": "explode"
+        }
+      },
+      "error": "screening.results"
+    },
+    {
+      "id": "bad-taint-mode",
+      "policy": {
+        "taint": {
+          "mode": "maybe"
+        }
+      },
+      "error": "taint.mode"
+    },
+    {
+      "id": "bad-taint-source",
+      "policy": {
+        "taint": {
+          "sources": [
+            "dreams"
+          ]
+        }
+      },
+      "error": "taint.sources"
+    },
+    {
+      "id": "bad-taint-key",
+      "policy": {
+        "taint": {
+          "modes": "deny"
+        }
+      },
+      "error": "taint: allowed keys"
+    },
+    {
+      "id": "bad-confirm-method",
+      "policy": {
+        "confirmation": {
+          "method": "telepathy"
+        }
+      },
+      "error": "confirm.method"
+    },
+    {
+      "id": "bad-confirm-timeout",
+      "policy": {
+        "confirmation": {
+          "timeout": 0
+        }
+      },
+      "error": "confirmation.timeout"
+    },
+    {
+      "id": "bad-pin-mode",
+      "policy": {
+        "pinning": {
+          "prompts": "maybe"
+        }
+      },
+      "error": "pin.prompts"
+    },
+    {
+      "id": "bad-arg-key",
+      "policy": {
+        "tools": {
+          "t": {
+            "args": {
+              "a": {
+                "glob": "*"
+              }
+            }
+          }
+        }
+      },
+      "error": "unknown keys"
+    },
+    {
+      "id": "bad-rate",
+      "policy": {
+        "tools": {
+          "t": {
+            "rate_limit": "lots"
+          }
+        }
+      },
+      "error": "bad rate_limit"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "schema": "toolpin-conformance-canonical/1",
+  "note": "Canonical JSON as defined in docs/formats.md. Keys sort by Unicode code point; numbers use the shortest round-trip form with Python's exponent style.",
+  "cases": [
+    {
+      "id": "sorted-keys",
+      "json": "{\"b\":1,\"a\":[1,2,{\"d\":null,\"c\":true}]}",
+      "canonical": "{\"a\":[1,2,{\"c\":true,\"d\":null}],\"b\":1}",
+      "sha256": "a06efa1296746038e65b4c06eddffdeff5009838cc5bb977fac2695f82fd1ebe"
+    },
+    {
+      "id": "whitespace",
+      "json": "{ \"a\" : [ 1 , 2 ] }",
+      "canonical": "{\"a\":[1,2]}",
+      "sha256": "01530d164d479cf08e26d3b1ad9bdba927120d97e2d057a6d792db778780d720"
+    },
+    {
+      "id": "non-ascii",
+      "json": "{\"name\":\"café\",\"emoji\":\"😀\"}",
+      "canonical": "{\"emoji\":\"😀\",\"name\":\"café\"}",
+      "sha256": "a6886df1ff7c4e894ab70563d4f9bdbb48d6b40507bf759113412ea57baa1b40"
+    },
+    {
+      "id": "key-order-astral",
+      "json": "{\"￿\":1,\"😀\":2,\"a\":3,\"é\":4}",
+      "canonical": "{\"a\":3,\"é\":4,\"￿\":1,\"😀\":2}",
+      "sha256": "aeab699eadea3a8ad2b21416b5c332f76b9860475083dfd227fa786d09b741ca"
+    },
+    {
+      "id": "escapes",
+      "json": "{\"s\":\"line\\nbreak\\ttab\\u0001ctl\\u2028ls/slash\\\"q\\\\b\"}",
+      "canonical": "{\"s\":\"line\\nbreak\\ttab\\u0001ctl ls/slash\\\"q\\\\b\"}",
+      "sha256": "a05025f0c14dd2db371c0f26e60d67954df8c1568f87b3de9d50269e3cd8960e"
+    },
+    {
+      "id": "floats",
+      "json": "{\"a\":1.0,\"b\":0.1,\"c\":1e100,\"d\":-0.0,\"e\":1e-7,\"f\":123456789012345680000.0,\"g\":2.5e-300}",
+      "canonical": "{\"a\":1.0,\"b\":0.1,\"c\":1e+100,\"d\":-0.0,\"e\":1e-07,\"f\":1.2345678901234568e+20,\"g\":2.5e-300}",
+      "sha256": "ab896b1460ddbe3452dece849f2a3091b0a1e07f8c2b687bb6f36e7edd28ff07"
+    },
+    {
+      "id": "integers",
+      "json": "{\"big\":9223372036854775808,\"neg\":-17,\"zero\":0}",
+      "canonical": "{\"big\":9223372036854775808,\"neg\":-17,\"zero\":0}",
+      "sha256": "cd0ac7a7c6d70f2d6f3b77a8ec704c611f28c727ab7c4a57c5b96ed730038736"
+    },
+    {
+      "id": "empty",
+      "json": "{\"o\":{},\"l\":[],\"s\":\"\"}",
+      "canonical": "{\"l\":[],\"o\":{},\"s\":\"\"}",
+      "sha256": "5e4fa172ee0393faff0de8bef28f78089d7afd9a089c54b4402318d087cc2a50"
+    },
+    {
+      "id": "tool-fingerprint",
+      "json": "{\"name\": \"add\", \"description\": \"Add two numbers.\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"a\": {\"type\": \"number\"}}}, \"annotations\": {\"readOnlyHint\": true}, \"_meta\": {\"ignored\": true}, \"icons\": []}",
+      "canonical": "{\"_meta\":{\"ignored\":true},\"annotations\":{\"readOnlyHint\":true},\"description\":\"Add two numbers.\",\"icons\":[],\"inputSchema\":{\"properties\":{\"a\":{\"type\":\"number\"}},\"type\":\"object\"},\"name\":\"add\"}",
+      "sha256": "168ed70b34eb503550970c7d75c27dba5bae89940575cdd8a679c6f7f3936afd",
+      "tool_fingerprint": "sha256:10ce13610661e3c0de04461eb6321bdd7da49179ae5a30176cdb04d9aca365e1"
+    }
+  ]
+}

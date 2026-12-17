@@ -24,6 +24,34 @@ SCREEN_MODES_SERVER_REQ = ("flag", "block")
 ANNOTATION_MODES = ("allow", "confirm", "deny")
 SERVER_REQUEST_MODES = ("allow", "deny")
 SERVER_REQUEST_KINDS = ("sampling", "elicitation", "roots")
+CONFIRM_METHODS = ("elicit", "refuse")
+TAINT_MODES = ("off", "confirm", "deny")
+TAINT_SOURCES = ("results", "errors", "notifications", "server_requests", "descriptions")
+PIN_MODES = ("block", "flag", "off")
+NEW_RESOURCE_MODES = ("allow", "flag", "block")
+# Tool names that usually send data out of the session (matched case-insensitively). Used by
+# the taint rules; a policy can replace the list or mark tools with "egress: true/false".
+# Fetch-style tools (a URL can carry data too) are not in the default list because agents
+# that browse see flagged pages all the time; add them with "egress: true" where it matters.
+DEFAULT_SINK_PATTERNS = (
+    "send_*",
+    "*_send",
+    "*email*",
+    "*mail_*",
+    "*webhook*",
+    "*upload*",
+    "post_*",
+    "*_post",
+    "*transfer*",
+    "publish*",
+    "share*",
+    "*message*",
+    "*comment*",
+    "create_issue",
+    "*notify*",
+)
+# Regex syntax that Python's re accepts but linear-time engines (Rust regex, RE2) do not.
+_NON_PORTABLE_REGEX = re.compile(r"\(\?<?[=!]|\(\?P=|\\[1-9]|\(\?>|\(\?\(|[*+?}]\+")
 
 
 class PolicyError(ValueError):
@@ -45,16 +73,35 @@ class ToolRule:
     rate_limit: tuple[int, float] | None = None
     args: dict[str, ArgRule] = field(default_factory=dict)
     deny_unknown_args: bool = False
+    egress: bool | None = None  # taint rules: True = sends data out, False = never does
 
 
 @dataclass
 class Decision:
     allowed: bool
     findings: list[Finding] = field(default_factory=list)
+    needs_confirm: bool = False  # denied only because a person has not confirmed it yet
 
     @property
     def reason(self) -> str:
         return "; ".join(f.message for f in self.findings)
+
+
+def _mode(value: Any, default: str) -> str:
+    """A mode value from YAML. YAML 1.1 reads an unquoted off/no as false: accept that."""
+    if value is None:
+        return default
+    if value is False:
+        return "off"
+    return str(value).strip().lower()
+
+
+def regex_portability(pattern: str) -> str | None:
+    """Why a policy regex would not work in a linear-time engine (None = portable)."""
+    m = _NON_PORTABLE_REGEX.search(pattern)
+    if not m:
+        return None
+    return f"uses {m.group(0)!r} (look-around, back-reference, atomic or possessive syntax)"
 
 
 def parse_rate(spec: str) -> tuple[int, float]:
@@ -90,6 +137,21 @@ class Policy:
     server_request_rate: tuple[int, float] | None = None  # per kind, e.g. 20/60s
     # Secrets in tool-call arguments (data leaving through a call): off | flag | block.
     screen_arguments: str = "flag"
+    # Interactive confirmation for "confirm" tools: ask the person through an elicitation
+    # (when the client supports form elicitation), otherwise refuse.
+    confirm_method: str = "elicit"
+    confirm_timeout: float = 120.0
+    # Session taint: once flagged untrusted content entered the session, calls to tools that
+    # can send data out need confirmation (or are denied).
+    taint_mode: str = "confirm"
+    taint_sources: tuple[str, ...] = TAINT_SOURCES
+    taint_sinks: tuple[str, ...] = DEFAULT_SINK_PATTERNS
+    taint_open_world: bool = False
+    # Pinning of prompts and resources (only when the lockfile has those sections).
+    pin_prompts: str = "block"
+    pin_resources: str = "block"
+    pin_new_resources: str = "allow"
+    warnings: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self._calls: dict[str, deque[float]] = {}
@@ -105,6 +167,23 @@ class Policy:
         if default not in ("allow", "deny"):
             raise PolicyError("default must be 'allow' or 'deny'")
         tools: dict[str, ToolRule] = {}
+        warnings: list[str] = []
+        unknown_top = set(data) - {
+            "version",
+            "default",
+            "tools",
+            "screening",
+            "redaction",
+            "annotations",
+            "server_requests",
+            "confirmation",
+            "taint",
+            "pinning",
+        }
+        if unknown_top:
+            raise PolicyError(f"unknown top-level keys {sorted(unknown_top)}")
+        if data.get("version", 1) != 1:
+            raise PolicyError(f"unsupported policy version {data.get('version')!r}")
         for name, raw in (data.get("tools") or {}).items():
             raw = raw or {}
             args = {}
@@ -115,6 +194,12 @@ class Policy:
                     raise PolicyError(f"tools.{name}.args.{aname}: unknown keys {sorted(unknown)}")
                 if araw.get("regex"):
                     re.compile(araw["regex"])
+                    why = regex_portability(str(araw["regex"]))
+                    if why:
+                        warnings.append(
+                            f"tools.{name}.args.{aname}.regex {why}; this will not be "
+                            f"supported by the Rust engine. Rewrite it without that syntax."
+                        )
                 args[aname] = ArgRule(
                     path_prefixes=araw.get("path_prefixes"),
                     hosts=araw.get("hosts"),
@@ -127,6 +212,7 @@ class Policy:
                 rate_limit=parse_rate(raw["rate_limit"]) if raw.get("rate_limit") else None,
                 args=args,
                 deny_unknown_args=bool(raw.get("deny_unknown_args", False)),
+                egress=None if raw.get("egress") is None else bool(raw.get("egress")),
             )
         scr = data.get("screening") or {}
         red = data.get("redaction") or {}
@@ -143,6 +229,27 @@ class Policy:
                 "server_requests: allowed keys are sampling, elicitation, roots, "
                 "sensitive_forms, rate_limit"
             )
+        conf = data.get("confirmation") or {}
+        if not isinstance(conf, dict) or set(conf) - {"method", "timeout"}:
+            raise PolicyError("confirmation: allowed keys are 'method' and 'timeout'")
+        taint = data.get("taint") or {}
+        if not isinstance(taint, dict) or set(taint) - {"mode", "sources", "sinks", "open_world"}:
+            raise PolicyError("taint: allowed keys are 'mode', 'sources', 'sinks', 'open_world'")
+        pin = data.get("pinning") or {}
+        if not isinstance(pin, dict) or set(pin) - {"prompts", "resources", "new_resources"}:
+            raise PolicyError("pinning: allowed keys are 'prompts', 'resources', 'new_resources'")
+        sources = tuple(str(x) for x in taint.get("sources", TAINT_SOURCES))
+        if set(sources) - set(TAINT_SOURCES):
+            raise PolicyError(f"taint.sources must be a subset of {TAINT_SOURCES}")
+        sinks = taint.get("sinks", DEFAULT_SINK_PATTERNS)
+        if not isinstance(sinks, list | tuple) or not all(isinstance(x, str) for x in sinks):
+            raise PolicyError("taint.sinks must be a list of tool-name patterns")
+        try:
+            timeout = float(conf.get("timeout", 120))
+        except (TypeError, ValueError) as exc:
+            raise PolicyError("confirmation.timeout must be a number of seconds") from exc
+        if not 0 < timeout <= 3600:
+            raise PolicyError("confirmation.timeout must be between 0 and 3600 seconds")
         pol = cls(
             default_allow=default == "allow",
             tools=tools,
@@ -159,8 +266,27 @@ class Policy:
             server_requests={k: str(sreq.get(k, "allow")) for k in SERVER_REQUEST_KINDS},
             sensitive_forms=str(sreq.get("sensitive_forms", "block")),
             server_request_rate=parse_rate(sreq["rate_limit"]) if sreq.get("rate_limit") else None,
-            screen_arguments=str(scr.get("arguments", "flag")),
+            screen_arguments=_mode(scr.get("arguments"), "flag"),
+            confirm_method=_mode(conf.get("method"), "elicit"),
+            confirm_timeout=timeout,
+            taint_mode=_mode(taint.get("mode"), "confirm"),
+            taint_sources=sources,
+            taint_sinks=tuple(sinks),
+            taint_open_world=bool(taint.get("open_world", False)),
+            pin_prompts=_mode(pin.get("prompts"), "block"),
+            pin_resources=_mode(pin.get("resources"), "block"),
+            pin_new_resources=_mode(pin.get("new_resources"), "allow"),
+            warnings=warnings,
         )
+        for key, allowed in (
+            ("confirm_method", CONFIRM_METHODS),
+            ("taint_mode", TAINT_MODES),
+            ("pin_prompts", PIN_MODES),
+            ("pin_resources", PIN_MODES),
+            ("pin_new_resources", NEW_RESOURCE_MODES),
+        ):
+            if getattr(pol, key) not in allowed:
+                raise PolicyError(f"{key.replace('_', '.', 1)} must be one of {allowed}")
         if pol.screen_arguments not in ("off", "flag", "block"):
             raise PolicyError("screening.arguments must be one of ('off', 'flag', 'block')")
         for key in ("annotation_destructive", "annotation_open_world"):
@@ -234,8 +360,25 @@ class Policy:
             verdict, label = "confirm", label or what
         return verdict, label
 
+    def is_sink(self, name: str, tool_def: dict | None = None) -> bool:
+        """True if a call to this tool can send data out of the session (taint rules)."""
+        rule = self.tools.get(name)
+        if rule is not None and rule.egress is not None:
+            return rule.egress
+        low = name.lower()
+        if any(fnmatch.fnmatchcase(low, p.lower()) for p in self.taint_sinks):
+            return True
+        if self.taint_open_world and isinstance(tool_def, dict):
+            ann = tool_def.get("annotations")
+            return isinstance(ann, dict) and ann.get("openWorldHint") is True
+        return False
+
     def check_call(
-        self, name: str, arguments: dict[str, Any] | None, tool_def: dict | None = None
+        self,
+        name: str,
+        arguments: dict[str, Any] | None,
+        tool_def: dict | None = None,
+        confirmed: bool = False,
     ) -> Decision:
         arguments = arguments or {}
         rule = self.tools.get(name)
@@ -256,13 +399,15 @@ class Policy:
                     f"tool '{name}' is {label} (from its MCP annotations or their defaults) "
                     f"and the policy denies {label} tools",
                 )
-            if verdict == "confirm" and name not in self.confirmed_tools:
-                return deny(
+            if verdict == "confirm" and not confirmed and name not in self.confirmed_tools:
+                d = deny(
                     "policy.confirm_required",
                     f"tool '{name}' is {label} (from its MCP annotations or their defaults) and "
                     f"needs human confirmation; re-run with --confirm {name} or "
                     f"TOOLPIN_CONFIRM={name} after reviewing",
                 )
+                d.needs_confirm = True
+                return d
             return Decision(True)
 
         if rule.deny_unknown_args:
@@ -289,12 +434,14 @@ class Policy:
                     "policy.arg_regex", f"argument '{aname}' does not match policy pattern", value
                 )
 
-        if rule.confirm and name not in self.confirmed_tools:
-            return deny(
+        if rule.confirm and not confirmed and name not in self.confirmed_tools:
+            d = deny(
                 "policy.confirm_required",
                 f"tool '{name}' requires human confirmation; re-run with --confirm {name} "
                 f"or TOOLPIN_CONFIRM={name} after reviewing",
             )
+            d.needs_confirm = True
+            return d
 
         if rule.rate_limit:
             count, window = rule.rate_limit
