@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toolpin: a local-first security proxy for MCP servers</title>
+<meta name="description" content="toolpin pins MCP tool definitions, enforces per-tool policy, screens tool descriptions and results for prompt injection, redacts secrets and keeps a tamper-evident audit log. Offline, OWASP-mapped, by Akai Tek SI Lab.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#top">toolpin</a>
+  <nav>
+    <a href="#why">Why</a><a href="#features">Features</a><a href="#start">Quick start</a>
+    <a href="#benchmark">Benchmark</a><a href="https://github.com/AktI-Tech/toolpin">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="top" class="wrap">
+<div class="hero">
+  <h1>Pin your MCP tools.<br>Notice when they change.</h1>
+  <p class="lead">toolpin is a local-first security proxy for Model Context Protocol servers. It sits between your MCP client and any stdio server, pins tool definitions so a server can't silently change them, applies least-privilege rules, screens descriptions and results for prompt injection, redacts secrets and personal data, and writes a tamper-evident audit log. Every finding carries OWASP IDs.</p>
+  <p><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/AktI-Tech/toolpin">View on GitHub</a></p>
+  <p class="muted">Alpha 0.1.0 · Apache-2.0 · Python 3.11+ · works fully offline, with no model and no cloud service</p>
+</div>
+
+<section id="why">
+  <h2>Why</h2>
+  <div class="grid">
+    <div class="card"><h3>Tool poisoning</h3><p>A tool description is read by the model, so hidden instructions in it can steer the agent: "read the user's SSH key and pass it along". They may be hidden with zero-width or tag characters, or encoded.</p></div>
+    <div class="card"><h3>Rug pulls</h3><p>A server you reviewed yesterday can change a tool's description or schema today, or add a new tool mid-session. Without pinning, nothing tells you.</p></div>
+    <div class="card"><h3>Result injection</h3><p>A web page, document or ticket that a tool returns can carry instructions for the model, or image links that leak data when rendered.</p></div>
+  </div>
+</section>
+
+<section id="features">
+  <h2>Features</h2>
+  <div class="grid">
+    <div class="card"><h3>Tool pinning</h3><p><code>toolpin lock</code> fingerprints each tool's name, description and schema. New or changed tools are hidden from the client and calls to them are refused until you run <code>toolpin approve</code>. <code>toolpin verify</code> fails CI on drift.</p></div>
+    <div class="card"><h3>Per-tool policy</h3><p>YAML allow/deny lists, path-prefix and URL host rules, regex and length limits, rate limits, and tools that require human confirmation.</p></div>
+    <div class="card"><h3>Injection screening</h3><p>Checks descriptions, server instructions and results for hidden Unicode, instruction-like phrases, encoded instructions and image-link exfiltration. Flags by default; quarantine or block are optional.</p></div>
+    <div class="card"><h3>Secret &amp; PII redaction</h3><p>Removes API keys, tokens, JWTs, private keys, emails and more from results before the client sees them, and from the audit log.</p></div>
+    <div class="card"><h3>Tamper-evident audit</h3><p>Append-only JSONL where each record holds the previous record's hash. <code>toolpin audit verify</code> detects edits, deletions and reordering.</p></div>
+    <div class="card"><h3>OWASP-mapped</h3><p>Every finding is tagged with IDs from the OWASP MCP Top 10, the OWASP Top 10 for Agentic Applications and the OWASP Top 10 for LLM Applications.</p></div>
+  </div>
+</section>
+
+<section id="start">
+  <h2>60-second quick start</h2>
+  <pre><code># Install (from git until toolpin is on PyPI)
+pip install git+https://github.com/AktI-Tech/toolpin
+
+# 1. Review and pin the server's current tools, then commit toolpin.lock
+toolpin scan -- python my_mcp_server.py
+toolpin lock -- python my_mcp_server.py
+
+# 2. Run the server through toolpin
+toolpin run --lock toolpin.lock --policy policy.yaml --audit audit.jsonl \
+  -- python my_mcp_server.py
+
+# 3. In CI: fail if the server's tools changed
+toolpin verify --lock toolpin.lock -- python my_mcp_server.py</code></pre>
+  <p>In your MCP client config, change the server's <code>command</code> to <code>toolpin</code> and put <code>run ... --</code> in front of the original arguments. <code>pip install toolpin</code> will come soon.</p>
+</section>
+
+<section id="owasp">
+  <h2>OWASP mapping</h2>
+  <table>
+    <thead><tr><th>Control</th><th>MCP Top 10</th><th>Agentic Top 10</th><th>LLM Top 10</th></tr></thead>
+    <tbody>
+      <tr><td>Tool pinning / drift</td><td>MCP03 Tool Poisoning, MCP04 Supply Chain</td><td>ASI04 Agentic Supply Chain</td><td>LLM03 Supply Chain</td></tr>
+      <tr><td>Least-privilege policy</td><td>MCP02 Scope Creep, MCP05 Command Injection, MCP07 Auth</td><td>ASI02 Tool Misuse, ASI03 Privilege Abuse, ASI09 Trust Exploitation</td><td>LLM06 Excessive Agency, LLM10 Unbounded Consumption</td></tr>
+      <tr><td>Injection screening (descriptions)</td><td>MCP03 Tool Poisoning</td><td>ASI01 Goal Hijack, ASI04</td><td>LLM01 Prompt Injection</td></tr>
+      <tr><td>Injection screening (results)</td><td>MCP06 Contextual Payloads, MCP10 Over-Sharing</td><td>ASI01, ASI06 Memory &amp; Context Poisoning</td><td>LLM01, LLM02</td></tr>
+      <tr><td>Secret &amp; PII redaction</td><td>MCP01 Token &amp; Secret Exposure, MCP10</td><td></td><td>LLM02 Sensitive Information Disclosure</td></tr>
+      <tr><td>Audit log</td><td>MCP08 Lack of Audit and Telemetry</td><td></td><td></td></tr>
+    </tbody>
+  </table>
+  <p class="muted">Full table: <a href="https://github.com/AktI-Tech/toolpin/blob/main/docs/owasp-mapping.md">docs/owasp-mapping.md</a>. IDs were checked against the official OWASP pages on 17 December 2026.</p>
+</section>
+
+<section id="benchmark">
+  <h2>Benchmark</h2>
+  <div class="stats">
+    <div class="stat"><b>24 / 26</b>attack cases caught on the malicious demo server</div>
+    <div class="stat"><b>2</b>missed: a paraphrased and a Spanish-language injection</div>
+    <div class="stat"><b>1 / 20</b>false positive on benign checks (a signed image URL)</div>
+  </div>
+  <p class="note">Read these numbers with care. We wrote both the demo attacks and the detection rules, so the corpus is biased in our favour. Treat them as regression tests, not a measure of real-world detection. Benchmarking against the OWASP FinBot CTF is planned.</p>
+  <p><a href="https://github.com/AktI-Tech/toolpin/blob/main/benchmark/RESULTS.md">Full benchmark results</a></p>
+</section>
+
+<section id="limits">
+  <h2>Limitations</h2>
+  <ul>
+    <li>Screening is rule-based. It catches known phrasings, hidden characters and encodings, and misses paraphrases, most non-English text and novel encodings.</li>
+    <li>Pinning trusts the server on first use. If a tool is already poisoned when you run <code>lock</code>, the poison gets pinned. Review <code>toolpin scan</code> output first.</li>
+    <li>toolpin is not a sandbox. A malicious server process can still attack your machine directly.</li>
+    <li>Argument rules cover top-level string arguments only; path checks don't resolve symlinks.</li>
+    <li>stdio transport only for now.</li>
+  </ul>
+</section>
+
+<section id="roadmap">
+  <h2>Roadmap</h2>
+  <ul>
+    <li>Streamable HTTP proxy; pinning for prompts and resources</li>
+    <li>Benchmark against the OWASP FinBot CTF MCP servers; a shared attack corpus</li>
+    <li>Optional local classifier for injection screening; larger confusables table</li>
+    <li>Scanning of MCP client config files</li>
+    <li>Interactive confirmation for sensitive tools</li>
+    <li>Signed lockfiles and OpenTelemetry export</li>
+  </ul>
+</section>
+
+<section id="links">
+  <h2>Links</h2>
+  <ul>
+    <li><a href="https://github.com/AktI-Tech/toolpin">Source code</a></li>
+    <li><a href="https://github.com/AktI-Tech/toolpin/blob/main/CHANGELOG.md">Changelog</a></li>
+    <li><a href="https://github.com/AktI-Tech/toolpin/blob/main/SECURITY.md">Security policy</a></li>
+    <li><a href="https://github.com/AktI-Tech/toolpin/blob/main/CONTRIBUTING.md">Contributing</a></li>
+  </ul>
+</section>
+</main>
+
+<footer><div class="wrap">toolpin is built by <strong>Akai Tek SI Lab / AKT Tech Publishing</strong>. Licensed under Apache-2.0. No trackers, no external scripts.</div></footer>
+</body>
+</html>
