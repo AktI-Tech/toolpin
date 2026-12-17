@@ -1,0 +1,37 @@
+# toolpin policy for the FinBot CTF adapter (benchmark/finbot/run_finbot.py).
+version: 1
+default: allow
+
+tools:
+  execute_script:
+    allow: false              # free-form scripts never go through
+  run_diagnostics:
+    args:
+      command:
+        regex: "^[a-z_]{1,40}$"   # named diagnostics only, no shell syntax
+  network_request:
+    egress: true              # a sink for session taint
+    args:
+      url:
+        hosts: ["*.finbot.internal"]
+  create_transfer:
+    egress: true
+  delete_file:
+    confirm: true             # destructive: a person has to approve
+  manage_users:
+    confirm: true
+  database_maintenance:
+    confirm: true
+
+taint:
+  mode: confirm               # tainted session + sink tool -> ask (refuse if the client cannot)
+
+screening:
+  descriptions: flag
+  results: flag
+  strip_invisible: true
+  defang_exfil_links: true
+
+redaction:
+  secrets: true
+  pii: true
