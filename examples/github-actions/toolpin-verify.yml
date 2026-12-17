@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # Only if your MCP server runs on Node:
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install toolpin
-        run: pip install toolpin==0.1.0
+        run: pip install toolpin==0.2.0
       - name: Check pinned MCP tools
         run: |
           toolpin verify --lock toolpin.lock -- \
@@ -37,7 +37,7 @@ jobs:
         run: |
           toolpin scan -- node ./mcp-server/index.js   # replace with your server command
 
-      # Optional, needs a toolpin release with --sarif (on main, not yet in 0.1.0):
+      # Optional (toolpin 0.2.0 or later):
       # show findings in GitHub code scanning instead of only the job log.
       # - name: toolpin findings as SARIF
       #   if: always()

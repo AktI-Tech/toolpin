@@ -6,7 +6,23 @@ versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Security
+- A new end-to-end test environment (`testenv/`) found these gaps, and they are fixed:
+  - injected text in `structuredContent`, in `resource_link` names and descriptions, and
+    in JSON-RPC `error.data` objects was redacted but not screened;
+  - injected text in log (`notifications/message`) and progress notifications reached the
+    client unflagged. It is now flagged, or withheld in quarantine and block modes;
+  - resource, resource template and prompt descriptions (`resources/list`,
+    `resources/templates/list`, `prompts/list`) were not screened;
+  - an instruction split across two content items of one result escaped the screen. The
+    joined text is now screened too;
+  - secrets an agent was tricked into putting in tool-call arguments left unchecked;
+  - a sampling request with `includeContext: allServers` could pull other servers' context;
+  - a server could flood the client with sampling or elicitation requests;
+  - a second server could register a tool with the same name as a trusted server's tool;
+  - a server that crashed mid-call left the client waiting forever.
 - The JSON-RPC relay now fails closed. A new fuzz test (`tests/test_relay_fuzz.py`) found these,
   and they are fixed:
   - invalid UTF-8, JSON nested over 100 levels, `NaN`/`Infinity` and over-long lines (default
@@ -48,10 +64,30 @@ versioning.
   <https://akti-tech.github.io/toolpin/>.
 - PyPI release workflow `.github/workflows/publish.yml` using trusted publishing. The publish
   action also uploads PyPI publish attestations (present for 0.1.0).
+- Test environment `testenv/` (`python testenv/run.py`, `make testenv`, CI job
+  `testenv`). It runs 7 pinned, real open-source MCP reference servers with planted data, 11
+  simulated attacker servers and a scripted multi-step client. It writes JSON and Markdown
+  reports with detection rate, false-positive rate, p50/p95 latency overhead and crash count.
+  First full run: 67 of 69 attack cases detected (both misses are known-hard), 0 of 39 benign
+  checks flagged, 0 crashes, about 0.5 ms median added latency per call.
+- `toolpin run --peer-lock LOCK` and `toolpin scan --peer-lock LOCK`: tool shadowing across
+  servers. New rules `pin.shadowed_tool` and `screen.cross_server_reference` (MCP09).
+- `toolpin run --request-timeout SECONDS`. Pending requests are also answered when the
+  server exits. New rules `relay.timeout` and `relay.server_exited`.
+- `screening.arguments: off | flag | block` (default `flag`) for secrets in tool-call
+  arguments. New rule `exfil.secret_in_arguments`.
+- `server_requests.rate_limit` (per kind, off by default). New rule
+  `server_request.rate_limited`. Sampling requests asking for `includeContext: allServers`
+  are downgraded to `none` (rule `sampling.include_context`).
+- Rule `screen.sensitive_parameter`: tool parameters that ask for the system prompt,
+  conversation history or private keys.
 
 ### Changed
 - All GitHub Actions are pinned to full commit SHAs, and checkouts no longer keep credentials.
-- README and the sample drift-check Action install from PyPI.
+  Dependabot updates merged: `actions/setup-python` 7.1.0, `actions/upload-artifact` 7.0.2,
+  `actions/upload-pages-artifact` 5.0.0.
+- README and the sample drift-check Action install from PyPI (`toolpin==0.2.0`).
+- The MCP client used by `lock`, `verify` and `scan` reports toolpin's real version.
 
 ## [0.1.0] - 2026-12-17
 
