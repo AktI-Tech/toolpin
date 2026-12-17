@@ -15,7 +15,8 @@ model and no cloud service, and needs only one dependency (PyYAML).
 ## Quick start
 
 ~~~bash
-pip install .            # from a checkout (not yet published to PyPI)
+pip install git+https://github.com/AktI-Tech/toolpin   # until it is on PyPI (`pip install toolpin` comes soon)
+# or, from a checkout: pip install .
 
 # 1. Pin the server's current tools (commit toolpin.lock to git after reviewing it)
 toolpin scan -- python my_mcp_server.py

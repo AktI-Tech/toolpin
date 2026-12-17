@@ -6,6 +6,16 @@ versioning.
 
 ## [Unreleased]
 
+### Added
+- GitHub Pages site in `site/`, deployed by `.github/workflows/pages.yml`:
+  <https://akti-tech.github.io/toolpin/>.
+- PyPI release workflow `.github/workflows/publish.yml` using trusted publishing. It runs when
+  a release is published.
+
+### Changed
+- README install instructions and the sample drift-check Action now install from
+  `git+https://github.com/AktI-Tech/toolpin` until the package is on PyPI.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

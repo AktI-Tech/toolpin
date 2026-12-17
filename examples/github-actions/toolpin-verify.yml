@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install toolpin
-        run: pip install toolpin      # until it is on PyPI: pip install git+<repo URL>@<tag>
+        run: pip install git+https://github.com/AktI-Tech/toolpin@v0.1.0   # pin a tag; switch to `pip install toolpin` once it is on PyPI
       - name: Check pinned MCP tools
         run: |
           toolpin verify --lock toolpin.lock -- \
