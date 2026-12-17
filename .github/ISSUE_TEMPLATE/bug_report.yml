@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in toolpin does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If the bug lets something get past pinning, policy, redaction or
+        the audit log, or crashes the relay, please use the private security report link instead.
+  - type: input
+    id: version
+    attributes:
+      label: toolpin version or commit
+      placeholder: "toolpin --version, or a commit SHA"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The command line, a minimal policy/lockfile, and the MCP messages if you can share them. Remove secrets first.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS, Python version, MCP client and server"

@@ -5,8 +5,9 @@ reporting them responsibly.
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue** for vulnerabilities. Email
-**akaiteklabs@mail.grokbot.com** with:
+Please **do not open a public issue** for vulnerabilities. Report them privately through
+[GitHub private vulnerability reporting](https://github.com/AktI-Tech/toolpin/security/advisories/new),
+or email **akaiteklabs@mail.grokbot.com**, with:
 
 - the affected version or commit,
 - the steps to reproduce (a minimal MCP message sequence is ideal),

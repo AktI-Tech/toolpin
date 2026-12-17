@@ -13,12 +13,18 @@ permissions:
 jobs:
   verify-mcp-tools:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # only needed for the optional SARIF upload below
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4   # only if your MCP server runs on Node
+      # Only if your MCP server runs on Node:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
       - name: Install toolpin
@@ -30,3 +36,15 @@ jobs:
       - name: Screen tool descriptions
         run: |
           toolpin scan -- node ./mcp-server/index.js   # replace with your server command
+
+      # Optional, needs a toolpin release with --sarif (on main, not yet in 0.1.0):
+      # show findings in GitHub code scanning instead of only the job log.
+      # - name: toolpin findings as SARIF
+      #   if: always()
+      #   run: |
+      #     toolpin scan --sarif toolpin-scan.sarif -- node ./mcp-server/index.js || true
+      #     toolpin verify --sarif toolpin-verify.sarif -- node ./mcp-server/index.js || true
+      # - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      #   if: always()
+      #   with:
+      #     sarif_file: toolpin-scan.sarif

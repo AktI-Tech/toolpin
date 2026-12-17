@@ -30,3 +30,8 @@ python benchmark/run_benchmark.py
 ## Reporting security issues
 
 See [SECURITY.md](SECURITY.md). Please don't file public issues for vulnerabilities.
+
+## Code of conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). By taking part you agree to
+follow it.

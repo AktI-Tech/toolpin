@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new check, policy option or integration.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: If it relates to an OWASP MCP Top 10, Agentic Top 10 (ASI) or LLM Top 10 item, name it.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like toolpin to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

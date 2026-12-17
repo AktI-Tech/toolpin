@@ -1,0 +1,43 @@
+name: Detection gap (screening miss or false positive)
+description: Text that toolpin's rule-based screening misses, or benign text it flags.
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rule-based screening misses some injections by design (see README "Limitations"), so a
+        miss can be reported in public and becomes a benchmark case. If the gap bypasses pinning,
+        policy, redaction or the audit chain, use the private security report link instead.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Missed injection (false negative)
+        - Benign text flagged (false positive)
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did the text appear?
+      options:
+        - Tool description or schema
+        - Server instructions
+        - Tool result / resource / prompt
+        - Error message
+        - Sampling or elicitation request
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample text
+      description: A minimal sample. Use fake secrets only.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: toolpin version or commit
