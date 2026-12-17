@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/lockfile.v1.schema.json",
+  "title": "toolpin lockfile, format version 1",
+  "description": "Written by 'toolpin lock' and 'toolpin approve' (JSON, keys sorted, 2-space indent). Tool hashes are SHA-256 over canonical JSON (docs/formats.md) of the tool's name, title, description, inputSchema, outputSchema and annotations. The prompts, resources and resourceTemplates sections are optional: a section that is present is pinned, an absent one is not.",
+  "type": "object",
+  "required": [
+    "version",
+    "generator",
+    "server",
+    "tools"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "generator": {
+      "type": "string"
+    },
+    "server": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "instructions_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instructions_sha256": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "hash",
+          "description",
+          "inputSchema_sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputSchema_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "prompts": {
+      "type": "object",
+      "description": "prompt name -> entry",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "hash"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "resource URI -> entry",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "hash"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "resourceTemplates": {
+      "type": "object",
+      "description": "URI template -> entry",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "hash"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
