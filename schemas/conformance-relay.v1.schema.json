@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/conformance-relay.v1.schema.json",
+  "title": "toolpin relay conformance vector, version 1",
+  "description": "A scripted session: each step feeds one message from the client or the server (or expires pending confirmations) and lists what must come out. See conformance/README.md.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "title",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "toolpin-conformance-relay/1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "spec": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "policy": {
+      "$ref": "policy.v1.schema.json"
+    },
+    "lock": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "tools"
+          ],
+          "properties": {
+            "tools": {
+              "type": "array"
+            },
+            "prompts": {
+              "type": "array"
+            },
+            "resources": {
+              "type": "array"
+            },
+            "resourceTemplates": {
+              "type": "array"
+            }
+          }
+        }
+      ]
+    },
+    "config": {
+      "type": "object",
+      "properties": {
+        "refresh_timeout": {
+          "type": "number"
+        },
+        "peer_tools": {
+          "type": "object"
+        },
+        "confirmed_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "client"
+            ]
+          },
+          {
+            "required": [
+              "server"
+            ]
+          },
+          {
+            "required": [
+              "client_raw"
+            ]
+          },
+          {
+            "required": [
+              "expire_confirmations"
+            ]
+          }
+        ],
+        "properties": {
+          "client": {
+            "type": "object"
+          },
+          "server": {
+            "type": "object"
+          },
+          "client_raw": {
+            "type": "string"
+          },
+          "expire_confirmations": {
+            "const": true
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "client": {
+                "type": "array"
+              },
+              "server": {
+                "type": "array"
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "no_rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "session_start",
+                    "session_end",
+                    "initialize",
+                    "discover",
+                    "tools_list",
+                    "tools_list_changed",
+                    "tools_screened",
+                    "tools_refresh_failed",
+                    "tool_call",
+                    "tool_call_blocked",
+                    "confirmation_requested",
+                    "confirmation",
+                    "session_tainted",
+                    "result_screened",
+                    "error_screened",
+                    "catalog_screened",
+                    "catalog_pinning",
+                    "catalog_access_blocked",
+                    "server_identity",
+                    "server_request",
+                    "server_request_screened",
+                    "server_request_blocked",
+                    "notification_screened",
+                    "notification_redacted",
+                    "relay_rejected",
+                    "dropped_server_output",
+                    "proxy_error"
+                  ]
+                }
+              },
+              "capture": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "index",
+                    "path"
+                  ],
+                  "properties": {
+                    "from": {
+                      "enum": [
+                        "client",
+                        "server"
+                      ]
+                    },
+                    "index": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

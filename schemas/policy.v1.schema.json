@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/policy.v1.schema.json",
+  "title": "toolpin policy, version 1",
+  "description": "Policy file (YAML or JSON). Every key is optional; defaults are in docs/formats.md.",
+  "type": [
+    "object",
+    "null"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "default": {
+      "enum": [
+        "allow",
+        "deny"
+      ]
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "rate_limit": {
+            "type": "string",
+            "pattern": "^\\s*\\d+\\s*/\\s*\\d*\\s*(s|sec|m|min|h|hour)\\s*$"
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path_prefixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "hosts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "regex": {
+                  "type": "string",
+                  "description": "Full-match regex. Keep to the subset that Python re and Rust regex share: no look-around, back-references, atomic groups or possessive quantifiers."
+                },
+                "max_length": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "deny_unknown_args": {
+            "type": "boolean"
+          },
+          "egress": {
+            "type": "boolean",
+            "description": "taint rules: true = this tool can send data out, false = it cannot"
+          }
+        }
+      }
+    },
+    "screening": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "descriptions": {
+          "enum": [
+            "flag",
+            "block"
+          ]
+        },
+        "results": {
+          "enum": [
+            "flag",
+            "quarantine",
+            "block"
+          ]
+        },
+        "server_requests": {
+          "enum": [
+            "flag",
+            "block"
+          ]
+        },
+        "arguments": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "flag",
+                "block"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
+        "strip_invisible": {
+          "type": "boolean"
+        },
+        "defang_exfil_links": {
+          "type": "boolean"
+        },
+        "allowed_image_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secrets": {
+          "type": "boolean"
+        },
+        "pii": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "destructive": {
+          "enum": [
+            "allow",
+            "confirm",
+            "deny"
+          ]
+        },
+        "open_world": {
+          "enum": [
+            "allow",
+            "confirm",
+            "deny"
+          ]
+        }
+      }
+    },
+    "server_requests": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sampling": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "elicitation": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "roots": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "sensitive_forms": {
+          "enum": [
+            "flag",
+            "block"
+          ]
+        },
+        "rate_limit": {
+          "type": "string"
+        }
+      }
+    },
+    "confirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "elicit",
+            "refuse"
+          ],
+          "description": "elicit = ask through the client when it supports form elicitation, else refuse"
+        },
+        "timeout": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 3600
+        }
+      }
+    },
+    "taint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "confirm",
+                "deny"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "results",
+              "errors",
+              "notifications",
+              "server_requests",
+              "descriptions"
+            ]
+          }
+        },
+        "sinks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "tool-name glob patterns (case-insensitive) that count as sending data out"
+        },
+        "open_world": {
+          "type": "boolean",
+          "description": "also treat tools with annotations.openWorldHint: true as sinks"
+        }
+      }
+    },
+    "pinning": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prompts": {
+          "anyOf": [
+            {
+              "enum": [
+                "block",
+                "flag",
+                "off"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "enum": [
+                "block",
+                "flag",
+                "off"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
+        "new_resources": {
+          "enum": [
+            "allow",
+            "flag",
+            "block"
+          ]
+        }
+      }
+    }
+  }
+}

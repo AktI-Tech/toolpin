@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/audit-record.v1.schema.json",
+  "title": "toolpin audit log record, version 1",
+  "description": "One line of the hash-chained JSONL audit log. hash = SHA-256 of the canonical JSON of the record without 'hash'; prev = the previous record's hash (64 zeros for the first). Event-specific fields are free-form but never contain unredacted secrets.",
+  "type": "object",
+  "required": [
+    "seq",
+    "ts",
+    "event",
+    "owasp",
+    "prev",
+    "hash"
+  ],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event": {
+      "enum": [
+        "session_start",
+        "session_end",
+        "initialize",
+        "discover",
+        "tools_list",
+        "tools_list_changed",
+        "tools_screened",
+        "tools_refresh_failed",
+        "tool_call",
+        "tool_call_blocked",
+        "confirmation_requested",
+        "confirmation",
+        "session_tainted",
+        "result_screened",
+        "error_screened",
+        "catalog_screened",
+        "catalog_pinning",
+        "catalog_access_blocked",
+        "server_identity",
+        "server_request",
+        "server_request_screened",
+        "server_request_blocked",
+        "notification_screened",
+        "notification_redacted",
+        "relay_rejected",
+        "dropped_server_output",
+        "proxy_error"
+      ]
+    },
+    "owasp": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(MCP|ASI|LLM)[0-9]{2}$"
+      }
+    },
+    "prev": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "decision": {
+      "enum": [
+        "allow",
+        "deny",
+        "confirm",
+        "flag"
+      ]
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": [
+        "rule",
+        "severity",
+        "message",
+        "location",
+        "tool",
+        "evidence",
+        "owasp"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string",
+          "pattern": "^[a-z_]+\\.[a-z_]+$"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "owasp": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(MCP|ASI|LLM)[0-9]{2}$"
+          }
+        }
+      }
+    }
+  }
+}

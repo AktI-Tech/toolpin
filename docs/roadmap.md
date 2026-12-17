@@ -18,19 +18,34 @@ weeks. Built by Akai Tek SI Lab.
 - Repository hardening: SHA-pinned actions, OpenSSF Scorecard, Dependabot, private
   vulnerability reporting, branch protection.
 
-## Stage 2: next (M)
-- **MCP 2026-07-28 (stateless) support**: screen and pin `server/discover`, per-result server
-  identity, `subscriptions/listen`. Verify with a stateless demo server and both protocol
-  versions in the benchmark.
-- **Interactive confirmation** for sensitive tools through a yes/no elicitation, falling back to
-  refusal (ASI09, LLM06). Verify end to end; decisions recorded in the audit log.
-- **Session taint rules**: once flagged untrusted content has entered a session, calls that can
-  send data out need confirmation or are denied (ASI01, ASI02, MCP10). Verify with
-  injection-then-exfiltration benchmark cases.
-- **Independent benchmark on the OWASP FinBot CTF** MCP servers, with the method published.
-- **OpenTelemetry export** using the OpenTelemetry MCP semantic conventions and `_meta` trace
-  context, as an optional extra; the offline JSONL log stays the default (MCP08).
-- Pinning for prompts and resources (MCP03, MCP10); nightly coverage-guided fuzzing.
+## Stage 2: done on main (unreleased)
+- **MCP 2026-07-28 (stateless) support** alongside 2025-11-25 and older: `server/discover`
+  is screened and pinned, per-result server identity is checked (a changed `serverInfo` is
+  drift), `subscriptions/listen` list-changed notifications trigger a re-check, and every
+  request toolpin sends itself carries the required `_meta`. `--protocol auto` probes a
+  server as the spec's stdio backward-compatibility rules describe (MCP03, MCP04, MCP09).
+- **Interactive confirmation** for `confirm` tools, annotation rules and session taint: a
+  yes/no elicitation for 2025 clients, an `input_required` result with an HMAC-protected,
+  single-use `requestState` for 2026-07-28 clients, refusal for clients that cannot ask.
+  Decisions are in the audit log (ASI09, LLM06, MCP02).
+- **Session taint rules**: after flagged untrusted content enters a session, calls to tools
+  that can send data out (default name patterns plus `egress: true`) need confirmation or
+  are denied (ASI01, ASI02, MCP10).
+- **Prompt and resource pinning** in the lockfile; changed prompts and resources are hidden
+  and refused, new resources are allowed by default (`pinning.new_resources`) (MCP03, MCP10).
+- **OpenTelemetry export**, off by default: `--otel file` writes spans as JSONL offline;
+  `--otel otlp` needs the `toolpin[otel]` extra and an endpoint. Spans follow the
+  OpenTelemetry MCP semantic conventions and continue a `traceparent` from `_meta`; tool
+  arguments and results are never exported (MCP08).
+- **Independent target**: an offline adapter for the OWASP FinBot CTF MCP servers
+  ([benchmark/finbot/](../benchmark/finbot/)). FinBot's scored challenges need its LLM
+  agents and Redis, so the README lists exactly what is not covered.
+- **Ready for the Rust port**: versioned JSON Schemas in [schemas/](../schemas/), a
+  language-neutral conformance suite in [conformance/](../conformance/), `TOOLPIN_CMD` in
+  the benchmark and test environment, and documented formats ([formats.md](formats.md)).
+
+Moved to later stages: nightly coverage-guided fuzzing (Stage 3), taint that follows data
+across servers (Stage 4, multi-server mode).
 
 ## Stage 3: larger (L)
 - **Streamable HTTP proxy** with Origin checks, protocol-version and `Mcp-Method`/`Mcp-Name`
@@ -44,9 +59,33 @@ weeks. Built by Akai Tek SI Lab.
 ## Stage 4: OWASP-facing
 - **Client-config scanner and multi-server mode**: find every configured server (MCP09) and
   detect cross-server tool shadowing (MCP03).
+- **Shared session state across servers**, so session taint follows data from one server's
+  output to another server's sink (found by the FinBot adapter).
 - **A2A support**: verify Agent Card signatures and pin Agent Cards like tools (ASI07).
 - **Sandboxed launch profiles** for untrusted servers (MCP05, ASI05).
 - A threat model of an MCP client, proxy and server deployment for the OWASP Threat Model
   Library, and an OWASP project application once there are human project leaders.
+
+## Stage 5: Rust rewrite (after Stage 4, L)
+Rewrite toolpin in Rust once the features are settled. Full plan: [rust-port.md](rust-port.md).
+- **Goals:** one static binary per platform, memory safety without a garbage collector,
+  lower and steadier latency (target under 0.1 ms p50 added per call), and no behaviour change.
+- **Layout:** a Cargo workspace with one crate per Python module (`toolpin-canonical`,
+  `-screen`, `-redact`, `-policy`, `-lock`, `-audit`, `-sarif`, `-mcp`, `-confirm`, `-otel`,
+  `-proxy`, `-cli`).
+- **Main crates** (checked on crates.io, 17 Dec 2026): serde/serde_json, tokio, clap, regex,
+  unicode-normalization, sha2 and hmac, saphyr for YAML (serde_yaml is deprecated),
+  jsonschema, opentelemetry (optional feature), proptest, insta and cargo-fuzz for testing,
+  maturin for packaging.
+- **Migration:** the Python build passes the conformance suite first; port bottom-up; run
+  both builds side by side on the same inputs (`toolpin-diff`, benchmark and test
+  environment via `TOOLPIN_CMD`); two weeks of shadow mode; switch the default with a
+  `TOOLPIN_IMPL=python` fallback for one minor version.
+- **Packaging:** maturin wheels with the binary (recommended) rather than a thin Python
+  wrapper that downloads it, so installs stay offline-friendly under the same PyPI name.
+- **Compatibility:** the CLI, policy, lockfile v1 hashes, audit-log chain and SARIF output
+  stay the same.
+- **Effort:** about 8 to 10 weeks for one engineer. Main risks: regex and Unicode
+  differences and canonical-JSON hashing, covered by the conformance vectors.
 
 Suggestions are welcome: open a feature request issue.
