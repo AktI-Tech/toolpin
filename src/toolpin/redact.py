@@ -1,0 +1,177 @@
+"""Secret and PII redaction.
+
+Pattern-based, offline. Provider-specific patterns are precise; generic "key = value"
+patterns are gated by a Shannon-entropy check to limit false positives.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from toolpin.findings import Finding
+
+
+@dataclass(frozen=True)
+class Pattern:
+    name: str
+    kind: str  # "secret" | "pii"
+    regex: re.Pattern[str]
+    group: int = 0
+    check: Callable[[str], bool] | None = None
+
+
+def shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts: dict[str, int] = {}
+    for ch in s:
+        counts[ch] = counts.get(ch, 0) + 1
+    n = len(s)
+    return -sum(c / n * math.log2(c / n) for c in counts.values())
+
+
+def luhn_ok(number: str) -> bool:
+    digits = [int(d) for d in re.sub(r"\D", "", number)]
+    if not 13 <= len(digits) <= 19:
+        return False
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        if i % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return total % 10 == 0
+
+
+def _high_entropy(value: str) -> bool:
+    return len(value) >= 8 and shannon_entropy(value) >= 3.0 and not value.startswith("[REDACTED")
+
+
+SECRET_PATTERNS: list[Pattern] = [
+    Pattern(
+        "private_key",
+        "secret",
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+        ),
+    ),
+    Pattern("aws_access_key_id", "secret", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    Pattern(
+        "aws_secret_access_key",
+        "secret",
+        re.compile(
+            r"(?i)aws.{0,20}?(?:secret|access).{0,20}?['\"]?\s*[:=]\s*['\"]?([A-Za-z0-9/+=]{40})"
+        ),
+        group=1,
+    ),
+    Pattern("github_token", "secret", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
+    Pattern("github_pat", "secret", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{50,}\b")),
+    Pattern("gitlab_token", "secret", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
+    Pattern("slack_token", "secret", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b")),
+    Pattern("stripe_key", "secret", re.compile(r"\b[rs]k_live_[0-9A-Za-z]{20,}\b")),
+    Pattern("google_api_key", "secret", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    Pattern(
+        "sk_api_key", "secret", re.compile(r"\bsk-(?:[A-Za-z0-9_-]{2,20}-)?[A-Za-z0-9_-]{24,}")
+    ),
+    Pattern(
+        "jwt",
+        "secret",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    ),
+    Pattern(
+        "bearer_token", "secret", re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/-]{20,}=*)"), group=1
+    ),
+    Pattern(
+        "url_credentials",
+        "secret",
+        re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s@/]{3,})@"),
+        group=1,
+    ),
+    Pattern(
+        "generic_secret",
+        "secret",
+        re.compile(
+            r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|"
+            r"client[_-]?secret|token)\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;]{8,})"
+        ),
+        group=1,
+        check=_high_entropy,
+    ),
+]
+
+PII_PATTERNS: list[Pattern] = [
+    Pattern("email", "pii", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    Pattern("us_ssn", "pii", re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")),
+    Pattern(
+        "credit_card", "pii", re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), check=lambda s: luhn_ok(s)
+    ),
+    Pattern(
+        "phone_e164",
+        "pii",
+        re.compile(r"(?<![\w+])\+\d{1,3}[ -]?\d{2,4}[ -]?\d{3,4}[ -]?\d{3,4}\b"),
+    ),
+]
+
+
+class Redactor:
+    def __init__(self, secrets: bool = True, pii: bool = True) -> None:
+        self.patterns: list[Pattern] = []
+        if secrets:
+            self.patterns += SECRET_PATTERNS
+        if pii:
+            self.patterns += PII_PATTERNS
+
+    def redact_text(
+        self, text: str, location: str = "result", tool: str | None = None
+    ) -> tuple[str, list[Finding]]:
+        findings: list[Finding] = []
+        for pat in self.patterns:
+
+            def _sub(m: re.Match[str], pat: Pattern = pat) -> str:
+                value = m.group(pat.group)
+                if value is None or (pat.check and not pat.check(value)):
+                    return m.group(0)
+                findings.append(
+                    Finding(
+                        rule=f"redact.{pat.kind}",
+                        severity="high" if pat.kind == "secret" else "medium",
+                        message=f"Redacted {pat.name}",
+                        location=location,
+                        tool=tool,
+                        evidence=pat.name,
+                    )
+                )
+                token = f"[REDACTED:{pat.name}]"
+                if pat.group == 0:
+                    return token
+                start, end = m.span(pat.group)
+                base = m.start(0)
+                whole = m.group(0)
+                return whole[: start - base] + token + whole[end - base :]
+
+            text = pat.regex.sub(_sub, text)
+        return text, findings
+
+    def redact_obj(
+        self, obj: Any, location: str = "result", tool: str | None = None
+    ) -> tuple[Any, list[Finding]]:
+        """Recursively redact every string inside a JSON-like value."""
+        findings: list[Finding] = []
+
+        def walk(v: Any) -> Any:
+            if isinstance(v, str):
+                out, f = self.redact_text(v, location, tool)
+                findings.extend(f)
+                return out
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            if isinstance(v, dict):
+                return {k: walk(x) for k, x in v.items()}
+            return v
+
+        return walk(obj), findings
