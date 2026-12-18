@@ -6,7 +6,9 @@ versioning.
 
 ## [Unreleased]
 
-Stage 2 of the roadmap. Not released yet.
+## [0.3.0] - 2026-12-18
+
+Stage 2 of the roadmap.
 
 ### Added
 - MCP 2026-07-28 (stateless) protocol support alongside 2025-11-25 and older:
