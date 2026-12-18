@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install toolpin
-        run: pip install toolpin==0.2.0
+        run: pip install toolpin==0.3.0
       - name: Check pinned MCP tools
         run: |
           toolpin verify --lock toolpin.lock -- \
