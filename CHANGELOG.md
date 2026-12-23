@@ -6,6 +6,12 @@ versioning.
 
 ## [Unreleased]
 
+### Added
+- OpenCRE, OWASP ASVS 4.0.3 and CWE references on every finding: a `references` object in
+  JSON output and audit records, tags and properties in SARIF, and a short suffix in text
+  output. `toolpin owasp` prints the references table too. New language-neutral vector
+  `conformance/references.json`. See [docs/owasp-mapping.md](docs/owasp-mapping.md).
+
 ## [0.3.0] - 2026-12-18
 
 Stage 2 of the roadmap.

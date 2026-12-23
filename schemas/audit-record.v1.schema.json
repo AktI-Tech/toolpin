@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/audit-record.v1.schema.json",
   "title": "toolpin audit log record, version 1",
-  "description": "One line of the hash-chained JSONL audit log. hash = SHA-256 of the canonical JSON of the record without 'hash'; prev = the previous record's hash (64 zeros for the first). Event-specific fields are free-form but never contain unredacted secrets.",
+  "description": "One line of the hash-chained JSONL audit log. hash = SHA-256 of the canonical JSON of the record without 'hash'; prev = the previous record's hash (64 zeros for the first). Event-specific fields are free-form but never contain unredacted secrets. Since Stage 3 each finding also has an optional 'references' object (OpenCRE, ASVS 4.0.3, CWE); records written by earlier versions without it stay valid.",
   "type": "object",
   "required": [
     "seq",
@@ -130,6 +130,45 @@
             "type": "string",
             "pattern": "^(MCP|ASI|LLM)[0-9]{2}$"
           }
+        },
+        "references": {
+          "$ref": "#/$defs/references"
+        }
+      }
+    },
+    "references": {
+      "type": "object",
+      "description": "OpenCRE, OWASP ASVS 4.0.3 and CWE references for the finding (Stage 3). Each list may be empty when no entry matches closely enough. See docs/owasp-mapping.md.",
+      "required": [
+        "opencre",
+        "asvs",
+        "cwe"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "opencre": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]{3}-[0-9]{3}$"
+          },
+          "uniqueItems": true
+        },
+        "asvs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^V[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "uniqueItems": true
+        },
+        "cwe": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CWE-[0-9]+$"
+          },
+          "uniqueItems": true
         }
       }
     }

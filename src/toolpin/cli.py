@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from toolpin import __version__, audit, otel, owasp
+from toolpin import __version__, audit, otel, owasp, references
 from toolpin.findings import Finding, at_least
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_all
@@ -158,7 +158,7 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
         print(f"OK: {len(tools)} tools match {args.lock}")
     else:
         for f in fs:
-            print(f"DRIFT [{f.severity}] {f.message}  ({', '.join(f.owasp)})")
+            print(f"DRIFT [{f.severity}] {f.message}  ({', '.join(f.owasp)}){_refs(f)}")
     return 1 if drift.has_drift else 0
 
 
@@ -192,7 +192,10 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
     else:
         print(f"scanned {len(tools)} tools")
         for f in fs:
-            print(f"[{f.severity}] {f.tool or '-'}: {f.rule}: {f.message}  ({', '.join(f.owasp)})")
+            print(
+                f"[{f.severity}] {f.tool or '-'}: {f.rule}: {f.message}  "
+                f"({', '.join(f.owasp)}){_refs(f)}"
+            )
     return 1 if at_least(fs, "medium") else 0
 
 
@@ -213,10 +216,23 @@ def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
     return 0 if ok else 1
 
 
+def _refs(f: Finding) -> str:
+    """Short ' [CWE-..., ASVS 4.0.3 V..., OpenCRE ...]' suffix for text output."""
+    r = f.references
+    ids = [*r.get("cwe", []), *(f"ASVS {references.ASVS_VERSION} {a}" for a in r.get("asvs", []))]
+    ids += [f"OpenCRE {c}" for c in r.get("opencre", [])]
+    return f" [{', '.join(ids)}]" if ids else ""
+
+
 def cmd_owasp(_args: argparse.Namespace, _command: list[str]) -> int:
     print(owasp.mapping_markdown())
     print()
     for k, v in owasp.SOURCES.items():
+        print(f"{k}: {v}")
+    print()
+    print(references.mapping_markdown())
+    print()
+    for k, v in references.SOURCES.items():
         print(f"{k}: {v}")
     return 0
 
@@ -322,7 +338,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     au.set_defaults(func=cmd_audit)
 
-    ow = sub.add_parser("owasp", help="print the OWASP mapping table")
+    ow = sub.add_parser(
+        "owasp", help="print the OWASP mapping table and the OpenCRE/ASVS/CWE references"
+    )
     ow.set_defaults(func=cmd_owasp)
     return p
 

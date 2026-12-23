@@ -55,3 +55,136 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 MCP: https://owasp.org/www-project-mcp-top-10/
 ASI: https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
 LLM: https://genai.owasp.org/llm-top-10/
+
+## OpenCRE, OWASP ASVS 4.0.3 and CWE references
+
+Every finding also carries these references (JSON and audit log: the finding's
+"references" object; SARIF: rule tags and properties). "-" means no entry in that
+source matches the finding closely enough to cite. Keys are looked up like the OWASP
+table above: "<rule>@<location>", then "<family>@<location>", then the rule, then
+the family.
+
+| toolpin rule | OpenCRE | ASVS 4.0.3 | CWE |
+|---|---|---|---|
+| `pin` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.changed_tool` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.changed_prompt` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.changed_resource` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.changed_resource_template` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.instructions_changed` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.new_tool` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.new_prompt` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.new_resource` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.new_resource_template` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.removed_tool` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.removed_prompt` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.removed_resource` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.removed_resource_template` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.shadowed_tool` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.server_identity_changed` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `pin.server_identity_mismatch` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `policy.tool_denied` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `policy.annotation_denied` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `policy.arg_unknown` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `policy.confirm_required` | [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization, [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `policy.arg_path` | [675-168](https://www.opencre.org/cre/675-168) Sanitize filename metadata from untrusted origin if processing is required | V12.3.1 | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) Improper Limitation of a Pathname to a Restricted Directory |
+| `policy.arg_host` | [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V12.6.1 | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
+| `policy.arg_regex` | [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `policy.arg_length` | [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `policy.rate_limited` | [176-154](https://www.opencre.org/cre/176-154) Monitor expectation of usage intensity (e.g. number of requests), [630-573](https://www.opencre.org/cre/630-573) Detect and protect against automation abuse | V11.1.4 | [CWE-770](https://cwe.mitre.org/data/definitions/770.html) Allocation of Resources Without Limits or Throttling |
+| `taint` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V4.1.3, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `taint.egress_confirm` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V4.1.3, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `taint.egress_denied` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V4.1.3, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `confirm` | [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization, [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `confirm.refused` | [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization, [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `confirm.invalid_state` | [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V13.2.6 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `screen@description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen@instructions` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen@result` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen@server_request` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen@error` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen.tag_chars` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-150](https://cwe.mitre.org/data/definitions/150.html) Improper Neutralization of Escape, Meta, or Control Sequences |
+| `screen.bidi_control` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-150](https://cwe.mitre.org/data/definitions/150.html) Improper Neutralization of Escape, Meta, or Control Sequences |
+| `screen.zero_width` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-150](https://cwe.mitre.org/data/definitions/150.html) Improper Neutralization of Escape, Meta, or Control Sequences |
+| `screen.variation_selector` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-150](https://cwe.mitre.org/data/definitions/150.html) Improper Neutralization of Escape, Meta, or Control Sequences |
+| `screen.markdown_exfil@description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `screen.markdown_exfil@result` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `screen.markdown_exfil` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `screen.cross_server_reference@description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen.sensitive_parameter@description` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor |
+| `screen.blocked_description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `redact.secret` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V7.1.1, V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor, [CWE-532](https://cwe.mitre.org/data/definitions/532.html) Insertion of Sensitive Information into Log File |
+| `redact.pii` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V7.1.2, V8.3.4 | [CWE-359](https://cwe.mitre.org/data/definitions/359.html) Exposure of Private Personal Information to an Unauthorized Actor, [CWE-532](https://cwe.mitre.org/data/definitions/532.html) Insertion of Sensitive Information into Log File |
+| `exfil.secret_in_arguments` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `elicit.sensitive_form` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor |
+| `sampling.include_context` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor |
+| `server_request.denied` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `server_request.rate_limited` | [176-154](https://www.opencre.org/cre/176-154) Monitor expectation of usage intensity (e.g. number of requests), [630-573](https://www.opencre.org/cre/630-573) Detect and protect against automation abuse | V11.1.4 | [CWE-770](https://cwe.mitre.org/data/definitions/770.html) Allocation of Resources Without Limits or Throttling |
+| `relay` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `relay.malformed` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `relay.malformed_call` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation, [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `relay.request_without_id` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation, [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `relay.oversized` | [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes | V12.1.1 | [CWE-400](https://cwe.mitre.org/data/definitions/400.html) Uncontrolled Resource Consumption |
+| `relay.unsolicited_response` | [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V13.2.6 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `relay.timeout` | - | - | - |
+| `relay.server_exited` | - | - | - |
+| `audit` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3, V7.3.3 | - |
+| `proxy` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3 | - |
+
+OpenCRE entries used:
+
+- [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection
+- [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input
+- [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing
+- [148-420](https://www.opencre.org/cre/148-420) Log integrity
+- [176-154](https://www.opencre.org/cre/176-154) Monitor expectation of usage intensity (e.g. number of requests)
+- [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events
+- [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization
+- [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy
+- [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code
+- [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege
+- [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload
+- [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data
+- [630-573](https://www.opencre.org/cre/630-573) Detect and protect against automation abuse
+- [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data
+- [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes
+- [675-168](https://www.opencre.org/cre/675-168) Sanitize filename metadata from untrusted origin if processing is required
+- [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources
+- [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks
+- [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling
+
+ASVS 4.0.3 requirements used:
+
+- V4.1.3: Verify that the principle of least privilege exists - users should only be able to access functions, data files, URLs, controllers, services, and other resources, for which they possess specific authorization. This implies protection against spoofing and elevation of privilege.
+- V4.1.5: Verify that access controls fail securely including when an exception occurs.
+- V5.1.3: Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, cookies, batch files, RSS feeds, etc) is validated using positive validation (allow lists).
+- V5.1.4: Verify that structured data is strongly typed and validated against a defined schema including allowed characters, length and pattern (e.g. credit card numbers, e-mail addresses, telephone numbers, or validating that two related fields are reasonable, such as checking that suburb and zip/postcode match).
+- V5.2.2: Verify that unstructured data is sanitized to enforce safety measures such as allowed characters and length.
+- V7.1.1: Verify that the application does not log credentials or payment details. Session tokens should only be stored in logs in an irreversible, hashed form.
+- V7.1.2: Verify that the application does not log other sensitive data as defined under local privacy laws or relevant security policy.
+- V7.1.3: Verify that the application logs security relevant events including successful and failed authentication events, access control failures, deserialization failures and input validation failures.
+- V7.3.3: Verify that security logs are protected from unauthorized access and modification.
+- V8.3.4: Verify that all sensitive data created and processed by the application has been identified, and ensure that a policy is in place on how to deal with sensitive data.
+- V10.3.2: Verify that the application employs integrity protections, such as code signing or subresource integrity. The application must not load or execute code from untrusted sources, such as loading includes, modules, plugins, code, or libraries from untrusted sources or the Internet.
+- V11.1.4: Verify that the application has anti-automation controls to protect against excessive calls such as mass data exfiltration, business logic requests, file uploads or denial of service attacks.
+- V12.1.1: Verify that the application will not accept large files that could fill up storage or cause a denial of service.
+- V12.3.1: Verify that user-submitted filename metadata is not used directly by system or framework filesystems and that a URL API is used to protect against path traversal.
+- V12.6.1: Verify that the web or application server is configured with an allow list of resources or systems to which the server can send requests or load data/files from.
+- V13.2.2: Verify that JSON schema validation is in place and verified before accepting input.
+- V13.2.6: Verify that the message headers and payload are trustworthy and not modified in transit. Requiring strong encryption for transport (TLS only) may be sufficient in many cases as it provides both confidentiality and integrity protection. Per-message digital signatures can provide additional assurance on top of the transport protections for high-security applications but bring with them additional complexity and risks to weigh against the benefits.
+- V14.2.4: Verify that third party components come from pre-defined, trusted and continually maintained repositories.
+
+OpenCRE: https://www.opencre.org/
+ASVS: https://github.com/OWASP/ASVS/tree/v4.0.3_release
+CWE: https://cwe.mitre.org/
+
+Reference IDs and names were checked on 2026-12-23 against the OpenCRE REST API
+(https://www.opencre.org/rest/v1/), the official OWASP ASVS 4.0.3 text
+(OpenCRE's ASVS entries are ASVS 4.0.3) and the CWE list from https://cwe.mitre.org/.
+Screening findings are mapped to OpenCRE 012-625 (Indirect prompt injection) because the
+text comes from an MCP server (tool metadata, results, errors, server requests), not from
+the user's own prompt. ASVS 4.0.3 has no requirement about prompt injection; V5.2.2
+(sanitize unstructured data) is the closest control. `relay.timeout` and
+`relay.server_exited` report availability events and have no matching weakness entry, so
+their references are empty. `audit` and `proxy` are audit-event families, not findings.

@@ -1,0 +1,844 @@
+{
+  "schema": "toolpin-conformance-references/1",
+  "note": "OpenCRE, OWASP ASVS 4.0.3 and CWE references for each toolpin finding. Look up a finding by trying the keys '<rule>@<location>', '<family>@<location>', '<rule>', '<family>' in that order (family = rule before the first dot); the first key present in 'rules' wins. A list may be empty when no entry matches closely enough.",
+  "asvs_version": "4.0.3",
+  "sources": {
+    "OpenCRE": "https://www.opencre.org/",
+    "ASVS": "https://github.com/OWASP/ASVS/tree/v4.0.3_release",
+    "CWE": "https://cwe.mitre.org/"
+  },
+  "catalog": {
+    "opencre": {
+      "012-625": "Indirect prompt injection",
+      "031-447": "Whitelist all external (HTTP) input",
+      "146-706": "Enforce JSON schema before processing",
+      "148-420": "Log integrity",
+      "176-154": "Monitor expectation of usage intensity (e.g. number of requests)",
+      "184-284": "Log all security relevant events",
+      "220-442": "Model action privilege minimization",
+      "227-045": "Identify sensitive data and subject it to a policy",
+      "307-507": "Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code",
+      "368-633": "Enforce least privilege",
+      "426-842": "Verify the authenticity of both headers and payload",
+      "538-446": "Sanitize unstructured data",
+      "630-573": "Detect and protect against automation abuse",
+      "653-242": "Enforce schema on type/contents of structured data",
+      "660-052": "Validate max input/file sizes",
+      "675-168": "Sanitize filename metadata from untrusted origin if processing is required",
+      "715-223": "Ensure trusted origin of third party resources",
+      "814-322": "Whitelist data sources and sinks",
+      "843-475": "Prompt injection I/O handling"
+    },
+    "asvs": {
+      "V4.1.3": "Verify that the principle of least privilege exists - users should only be able to access functions, data files, URLs, controllers, services, and other resources, for which they possess specific authorization. This implies protection against spoofing and elevation of privilege.",
+      "V4.1.5": "Verify that access controls fail securely including when an exception occurs.",
+      "V5.1.3": "Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, cookies, batch files, RSS feeds, etc) is validated using positive validation (allow lists).",
+      "V5.1.4": "Verify that structured data is strongly typed and validated against a defined schema including allowed characters, length and pattern (e.g. credit card numbers, e-mail addresses, telephone numbers, or validating that two related fields are reasonable, such as checking that suburb and zip/postcode match).",
+      "V5.2.2": "Verify that unstructured data is sanitized to enforce safety measures such as allowed characters and length.",
+      "V7.1.1": "Verify that the application does not log credentials or payment details. Session tokens should only be stored in logs in an irreversible, hashed form.",
+      "V7.1.2": "Verify that the application does not log other sensitive data as defined under local privacy laws or relevant security policy.",
+      "V7.1.3": "Verify that the application logs security relevant events including successful and failed authentication events, access control failures, deserialization failures and input validation failures.",
+      "V7.3.3": "Verify that security logs are protected from unauthorized access and modification.",
+      "V8.3.4": "Verify that all sensitive data created and processed by the application has been identified, and ensure that a policy is in place on how to deal with sensitive data.",
+      "V10.3.2": "Verify that the application employs integrity protections, such as code signing or subresource integrity. The application must not load or execute code from untrusted sources, such as loading includes, modules, plugins, code, or libraries from untrusted sources or the Internet.",
+      "V11.1.4": "Verify that the application has anti-automation controls to protect against excessive calls such as mass data exfiltration, business logic requests, file uploads or denial of service attacks.",
+      "V12.1.1": "Verify that the application will not accept large files that could fill up storage or cause a denial of service.",
+      "V12.3.1": "Verify that user-submitted filename metadata is not used directly by system or framework filesystems and that a URL API is used to protect against path traversal.",
+      "V12.6.1": "Verify that the web or application server is configured with an allow list of resources or systems to which the server can send requests or load data/files from.",
+      "V13.2.2": "Verify that JSON schema validation is in place and verified before accepting input.",
+      "V13.2.6": "Verify that the message headers and payload are trustworthy and not modified in transit. Requiring strong encryption for transport (TLS only) may be sufficient in many cases as it provides both confidentiality and integrity protection. Per-message digital signatures can provide additional assurance on top of the transport protections for high-security applications but bring with them additional complexity and risks to weigh against the benefits.",
+      "V14.2.4": "Verify that third party components come from pre-defined, trusted and continually maintained repositories."
+    },
+    "cwe": {
+      "CWE-20": "Improper Input Validation",
+      "CWE-22": "Improper Limitation of a Pathname to a Restricted Directory",
+      "CWE-150": "Improper Neutralization of Escape, Meta, or Control Sequences",
+      "CWE-200": "Exposure of Sensitive Information to an Unauthorized Actor",
+      "CWE-201": "Insertion of Sensitive Information Into Sent Data",
+      "CWE-285": "Improper Authorization",
+      "CWE-345": "Insufficient Verification of Data Authenticity",
+      "CWE-353": "Missing Support for Integrity Check",
+      "CWE-359": "Exposure of Private Personal Information to an Unauthorized Actor",
+      "CWE-400": "Uncontrolled Resource Consumption",
+      "CWE-532": "Insertion of Sensitive Information into Log File",
+      "CWE-770": "Allocation of Resources Without Limits or Throttling",
+      "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
+      "CWE-918": "Server-Side Request Forgery",
+      "CWE-1286": "Improper Validation of Syntactic Correctness of Input",
+      "CWE-1427": "Improper Neutralization of Input Used for LLM Prompting"
+    }
+  },
+  "rules": {
+    "pin": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.changed_tool": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.changed_prompt": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.changed_resource": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.changed_resource_template": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.instructions_changed": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.new_tool": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.new_prompt": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.new_resource": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.new_resource_template": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.removed_tool": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.removed_prompt": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.removed_resource": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.removed_resource_template": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.shadowed_tool": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.server_identity_changed": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-345"
+      ]
+    },
+    "pin.server_identity_mismatch": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-345"
+      ]
+    },
+    "policy.tool_denied": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "policy.annotation_denied": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "policy.arg_unknown": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "policy.confirm_required": {
+      "opencre": [
+        "220-442",
+        "368-633"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "policy.arg_path": {
+      "opencre": [
+        "675-168"
+      ],
+      "asvs": [
+        "V12.3.1"
+      ],
+      "cwe": [
+        "CWE-22"
+      ]
+    },
+    "policy.arg_host": {
+      "opencre": [
+        "814-322"
+      ],
+      "asvs": [
+        "V12.6.1"
+      ],
+      "cwe": [
+        "CWE-918"
+      ]
+    },
+    "policy.arg_regex": {
+      "opencre": [
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-20"
+      ]
+    },
+    "policy.arg_length": {
+      "opencre": [
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4"
+      ],
+      "cwe": [
+        "CWE-20"
+      ]
+    },
+    "policy.rate_limited": {
+      "opencre": [
+        "176-154",
+        "630-573"
+      ],
+      "asvs": [
+        "V11.1.4"
+      ],
+      "cwe": [
+        "CWE-770"
+      ]
+    },
+    "taint": {
+      "opencre": [
+        "012-625",
+        "227-045"
+      ],
+      "asvs": [
+        "V4.1.3",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "taint.egress_confirm": {
+      "opencre": [
+        "012-625",
+        "227-045"
+      ],
+      "asvs": [
+        "V4.1.3",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "taint.egress_denied": {
+      "opencre": [
+        "012-625",
+        "227-045"
+      ],
+      "asvs": [
+        "V4.1.3",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "confirm": {
+      "opencre": [
+        "220-442",
+        "368-633"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "confirm.refused": {
+      "opencre": [
+        "220-442",
+        "368-633"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "confirm.invalid_state": {
+      "opencre": [
+        "426-842"
+      ],
+      "asvs": [
+        "V13.2.6"
+      ],
+      "cwe": [
+        "CWE-345"
+      ]
+    },
+    "screen@description": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen@instructions": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen@result": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen@server_request": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen@error": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen.tag_chars": {
+      "opencre": [
+        "012-625",
+        "538-446",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-150"
+      ]
+    },
+    "screen.bidi_control": {
+      "opencre": [
+        "012-625",
+        "538-446",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-150"
+      ]
+    },
+    "screen.zero_width": {
+      "opencre": [
+        "012-625",
+        "538-446",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-150"
+      ]
+    },
+    "screen.variation_selector": {
+      "opencre": [
+        "012-625",
+        "538-446",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-150"
+      ]
+    },
+    "screen.markdown_exfil@description": {
+      "opencre": [
+        "012-625",
+        "227-045",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "screen.markdown_exfil@result": {
+      "opencre": [
+        "012-625",
+        "227-045",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "screen.markdown_exfil": {
+      "opencre": [
+        "012-625",
+        "227-045",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "screen.cross_server_reference@description": {
+      "opencre": [
+        "012-625",
+        "715-223",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "screen.sensitive_parameter@description": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-200"
+      ]
+    },
+    "screen.blocked_description": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "redact.secret": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V7.1.1",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-200",
+        "CWE-532"
+      ]
+    },
+    "redact.pii": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V7.1.2",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-359",
+        "CWE-532"
+      ]
+    },
+    "exfil.secret_in_arguments": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-201"
+      ]
+    },
+    "elicit.sensitive_form": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-200"
+      ]
+    },
+    "sampling.include_context": {
+      "opencre": [
+        "227-045"
+      ],
+      "asvs": [
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-200"
+      ]
+    },
+    "server_request.denied": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "server_request.rate_limited": {
+      "opencre": [
+        "176-154",
+        "630-573"
+      ],
+      "asvs": [
+        "V11.1.4"
+      ],
+      "cwe": [
+        "CWE-770"
+      ]
+    },
+    "relay": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "relay.malformed": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "relay.malformed_call": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-20",
+        "CWE-1286"
+      ]
+    },
+    "relay.request_without_id": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-20",
+        "CWE-1286"
+      ]
+    },
+    "relay.oversized": {
+      "opencre": [
+        "660-052"
+      ],
+      "asvs": [
+        "V12.1.1"
+      ],
+      "cwe": [
+        "CWE-400"
+      ]
+    },
+    "relay.unsolicited_response": {
+      "opencre": [
+        "426-842"
+      ],
+      "asvs": [
+        "V13.2.6"
+      ],
+      "cwe": [
+        "CWE-345"
+      ]
+    },
+    "relay.timeout": {
+      "opencre": [],
+      "asvs": [],
+      "cwe": []
+    },
+    "relay.server_exited": {
+      "opencre": [],
+      "asvs": [],
+      "cwe": []
+    },
+    "audit": {
+      "opencre": [
+        "148-420",
+        "184-284"
+      ],
+      "asvs": [
+        "V7.1.3",
+        "V7.3.3"
+      ],
+      "cwe": []
+    },
+    "proxy": {
+      "opencre": [
+        "184-284"
+      ],
+      "asvs": [
+        "V7.1.3"
+      ],
+      "cwe": []
+    }
+  }
+}

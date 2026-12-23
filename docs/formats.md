@@ -13,6 +13,7 @@ None of them depends on Python behaviour.
 | SARIF output | `schemas/sarif-profile.v1.schema.json` | the subset of SARIF 2.1.0 toolpin emits |
 | OTel span file (JSONL) | `schemas/otel-span.v1.schema.json` | `--otel file` output |
 | Relay vectors | `schemas/conformance-relay.v1.schema.json` | see conformance/README.md |
+| Finding references | `schemas/conformance-references.v1.schema.json` | `conformance/references.json`: OpenCRE, ASVS 4.0.3 and CWE references per rule key |
 
 ## Canonical JSON and hashes
 
@@ -68,3 +69,27 @@ Policies are YAML 1.2-style data: mappings, lists, strings, numbers and booleans
 modes as strings (`mode: "off"`). For YAML 1.1 loaders that read an unquoted `off` as
 `false`, toolpin treats `false` as `"off"` for mode fields, so both spellings mean the same.
 Anchors, tags and merge keys are not needed and should not be used.
+
+## Finding references (Stage 3)
+
+Every finding in JSON output (`scan --json`, `verify --json`), in the audit log and in SARIF
+carries a `references` object:
+
+```json
+"references": {"opencre": ["012-625", "843-475"], "asvs": ["V5.2.2"], "cwe": ["CWE-1427"]}
+```
+
+- `opencre`: OpenCRE IDs (`NNN-NNN`), linked as `https://www.opencre.org/cre/<id>`;
+- `asvs`: OWASP ASVS 4.0.3 requirement IDs (`V<chapter>.<section>.<requirement>`);
+- `cwe`: CWE IDs (`CWE-<n>`).
+
+Any list may be empty when no entry in that source matches the finding closely enough.
+The field is optional in `schemas/audit-record.v1.schema.json`, so audit records written by
+0.3.0 and earlier still validate. In SARIF, each rule's `properties.tags` adds
+`external/cwe/cwe-<n>` (the form GitHub code scanning reads), `opencre/<id>` and
+`asvs-4.0.3/<id>`, rule `properties` add `opencre`, `asvs`, `asvsVersion` and `cwe`, and each
+result has `properties.references`.
+
+The references for each rule key are in `conformance/references.json`. Look up a finding by
+trying `<rule>@<location>`, `<family>@<location>`, `<rule>` and `<family>` in that order
+(family = the rule ID before the first dot) and taking the first key that exists.

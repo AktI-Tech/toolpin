@@ -1,7 +1,9 @@
 """SARIF 2.1.0 output for "toolpin scan" and "toolpin verify".
 
 GitHub code scanning (and other SARIF viewers) can then show toolpin findings next to the
-lockfile in a pull request. Each result carries its OWASP IDs as tags.
+lockfile in a pull request. Each result carries its OWASP IDs as tags, and its OpenCRE, OWASP
+ASVS and CWE references as tags (CWE tags use GitHub's "external/cwe/cwe-NNN" form) and in
+properties.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from toolpin import __version__, owasp
+from toolpin import __version__, owasp, references
 from toolpin.findings import Finding
 
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -22,6 +24,7 @@ def to_sarif(findings: list[Finding], artifact: str, command: str) -> dict:
     rules: dict[str, dict] = {}
     results = []
     for f in findings:
+        ref = f.references
         if f.rule not in rules:
             rules[f.rule] = {
                 "id": f.rule,
@@ -29,8 +32,18 @@ def to_sarif(findings: list[Finding], artifact: str, command: str) -> dict:
                 "shortDescription": {"text": f.rule},
                 "helpUri": f"{INFO_URI}/blob/main/docs/owasp-mapping.md",
                 "properties": {
-                    "tags": ["security", *f.owasp],
+                    "tags": [
+                        "security",
+                        *f.owasp,
+                        *(f"external/cwe/{c.lower()}" for c in ref["cwe"]),
+                        *(f"opencre/{c}" for c in ref["opencre"]),
+                        *(f"asvs-{references.ASVS_VERSION}/{a}" for a in ref["asvs"]),
+                    ],
                     "owasp": owasp.describe(f.owasp),
+                    "opencre": ref["opencre"],
+                    "asvs": ref["asvs"],
+                    "asvsVersion": references.ASVS_VERSION,
+                    "cwe": ref["cwe"],
                 },
             }
         fp = hashlib.sha256(f"{f.rule}|{f.tool}|{f.location}|{f.message}".encode()).hexdigest()
@@ -53,6 +66,7 @@ def to_sarif(findings: list[Finding], artifact: str, command: str) -> dict:
                     "severity": f.severity,
                     "location": f.location,
                     "owasp": f.owasp,
+                    "references": ref,
                     "evidence": f.evidence,
                 },
             }
