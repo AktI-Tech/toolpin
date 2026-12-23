@@ -24,6 +24,11 @@ breaks existing vectors bumps the version. The JSON Schema for relay vectors is
 | `pinning.json` | Stage 4 per-tool pinning: key-order invariance, sibling-only changes, instructions and annotation flips |
 | `policy-diff.json` | Stage 4 `toolpin policy diff`: structural changes, replayed calls classified as loosened, tightened or unchanged, invalid inputs |
 | `multi-server.json` | Stage 4 multi-server sessions: collector descriptions, fingerprint pieces and cross-server flow actions |
+| `http-proxy.json` | Streamable HTTP proxy vectors: Origin, Host, duplicate `Host`/`Origin`/singleton headers (RFC 9110 §7.2), MCP headers, credential stripping, SSRF, SSE framing |
+| `a2a.json` | Stage 4 A2A Agent Card validation, SSRF/URL checks, plaintext secret detection, injection/collector screening, and canonical SHA-256 pinning (schema: `schemas/a2a-card-pin.v1.schema.json`) |
+| `sandbox.json` | Stage 4 declarative sandbox launch profiles: path/backend validation, env scrubbing, and sensitive env-passthrough warnings |
+| `audit-head.json` | Stage 4 optional HMAC-SHA256 signed audit head receipts binding `head_hash`, record count, and `policy_sha256` (schema: `schemas/audit-head.v1.schema.json`) |
+| `advisory.json` | Stage 4 offline advisory / `MAL-*` lockfile scanner vectors and positive-control canary (`MAL-0000-CANARY`) |
 
 ## Relay vectors
 

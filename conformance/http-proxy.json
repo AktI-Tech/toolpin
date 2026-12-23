@@ -553,5 +553,157 @@
       "rule_if_accepted": "probe.origin_equals_host_accepted"
     }
   ],
-  "probe_note": "Opt-in live probes (toolpin scan --probe-http / toolpin probe). Each request is an empty HTTP/1.1 POST with exactly the listed headers and no credentials. A 2xx response means the check failed (finding rule_if_accepted); any non-2xx response or a closed connection passes. Loopback targets only unless --allow-private-probe."
+  "probe_note": "Opt-in live probes (toolpin scan --probe-http / toolpin probe). Each request is an empty HTTP/1.1 POST with exactly the listed headers and no credentials. A 2xx response means the check failed (finding rule_if_accepted); any non-2xx response or a closed connection passes. Loopback targets only unless --allow-private-probe.",
+  "duplicate_header_cases": [
+    {
+      "id": "single-host-ok",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Origin",
+          "http://localhost:8787"
+        ]
+      ],
+      "expect_rules": [],
+      "expect_status": null
+    },
+    {
+      "id": "duplicate-host-good-then-evil",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Host",
+          "evil.example"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_host"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-host-evil-then-good",
+      "headers": [
+        [
+          "Host",
+          "evil.example"
+        ],
+        [
+          "Host",
+          "localhost:8787"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_host"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-host-identical",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "host",
+          "localhost:8787"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_host"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-origin-good-then-evil",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Origin",
+          "http://localhost"
+        ],
+        [
+          "Origin",
+          "http://evil.example"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_origin"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-origin-evil-then-good",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Origin",
+          "http://evil.example"
+        ],
+        [
+          "Origin",
+          "http://localhost"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_origin"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-content-length",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Content-Length",
+          "10"
+        ],
+        [
+          "Content-Length",
+          "20"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_header"
+      ],
+      "expect_status": 400
+    },
+    {
+      "id": "duplicate-mcp-session-id",
+      "headers": [
+        [
+          "Host",
+          "localhost:8787"
+        ],
+        [
+          "Mcp-Session-Id",
+          "s1"
+        ],
+        [
+          "Mcp-Session-Id",
+          "s2"
+        ]
+      ],
+      "expect_rules": [
+        "http.duplicate_header"
+      ],
+      "expect_status": 400
+    }
+  ]
 }

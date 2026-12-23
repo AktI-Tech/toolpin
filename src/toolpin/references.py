@@ -66,6 +66,10 @@ OPENCRE: dict[str, str] = {
     "577-260": "Enforce integrity check for externally hosted assets (eg SRI)",
     "636-854": "Encrypt all communications",
     "774-888": "Do not store secrets in the code",
+    "053-751": "Force build pipeline to check outdated/insecure components",
+    "515-021": "Sandbox, containerize and/or isolate applications at the network level",
+    "715-334": "Update third party components build- or compile time",
+    "860-084": "Sandbox third party libraries",
     "857-718": "Protect against OS command injection attack",
 }
 
@@ -182,6 +186,24 @@ ASVS: dict[str, str] = {
         "uses a strict allow list of trusted domains and subdomains to match against and does not "
         'support the "null" origin.'
     ),
+    "V1.14.3": (
+        "Verify that the build pipeline warns of out-of-date or insecure components and "
+        "takes appropriate actions."
+    ),
+    "V1.14.5": (
+        "Verify that application deployments adequately sandbox, containerize and/or "
+        "isolate at the network level to delay and deter attackers from attacking other "
+        "applications, especially when they are performing sensitive or dangerous actions "
+        "such as deserialization."
+    ),
+    "V14.2.1": (
+        "Verify that all components are up to date, preferably using a dependency checker "
+        "during build or compile time."
+    ),
+    "V14.2.6": (
+        "Verify that the attack surface is reduced by sandboxing or encapsulating third "
+        "party libraries to expose only the required behaviour into the application."
+    ),
     "V14.5.4": (
         "Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer "
         "token, are authenticated by the application."
@@ -214,6 +236,9 @@ CWE: dict[str, str] = {
     "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
     "CWE-918": "Server-Side Request Forgery",
     "CWE-1286": "Improper Validation of Syntactic Correctness of Input",
+    "CWE-250": "Execution with Unnecessary Privileges",
+    "CWE-444": "Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')",
+    "CWE-1104": "Use of Unmaintained Third Party Components",
     "CWE-1427": "Improper Neutralization of Input Used for LLM Prompting",
 }
 
@@ -391,6 +416,48 @@ REFERENCES: dict[str, Ref] = {
         ("V7.1.1", "V7.1.3"),
         ("CWE-522", "CWE-285"),
     ),
+    # Stage 4 Piece 3: duplicate HTTP headers, A2A, sandbox, signed audit heads, advisories
+    "http.duplicate_host": (("541-441", "031-447"), ("V5.1.3",), ("CWE-444", "CWE-346")),
+    "http.duplicate_origin": (
+        ("316-272", "541-441"),
+        ("V14.5.3", "V5.1.3"),
+        ("CWE-444", "CWE-346"),
+    ),
+    "http.duplicate_header": (("541-441", "426-842"), ("V5.1.3",), ("CWE-444", "CWE-20")),
+    "a2a": (("307-507",), ("V10.3.2",), ("CWE-353",)),
+    "a2a.invalid_card": _MALFORMED,
+    "a2a.insecure_url": (("028-728", "636-854"), ("V9.2.2", "V12.6.1"), ("CWE-319", "CWE-918")),
+    "a2a.plaintext_secret": (
+        ("774-888", "340-375", "227-045"),
+        ("V2.10.4", "V6.4.1"),
+        ("CWE-798", "CWE-312"),
+    ),
+    "a2a.pin_changed": _PIN_CHANGED,
+    "a2a.pin_missing": (("307-507",), ("V10.3.2",), ("CWE-353",)),
+    "sandbox": (("860-084", "515-021"), ("V14.2.6", "V1.14.5"), ("CWE-250",)),
+    "sandbox.unavailable": (("860-084", "515-021"), ("V14.2.6", "V1.14.5"), ("CWE-250",)),
+    "sandbox.profile_invalid": (
+        ("860-084", "653-242"),
+        ("V14.2.6", "V5.1.4"),
+        ("CWE-250", "CWE-20"),
+    ),
+    "sandbox.env_passthru_risk": (
+        ("368-633", "227-045"),
+        ("V4.1.3", "V8.3.4"),
+        ("CWE-250", "CWE-200"),
+    ),
+    "audit.head_invalid": (("148-420", "426-842"), ("V7.3.3", "V10.3.2"), ("CWE-347", "CWE-353")),
+    "audit.head_policy_mismatch": (("148-420", "307-507"), ("V7.3.3", "V10.3.2"), ("CWE-345",)),
+    "audit.head_unsigned": (("148-420", "307-507"), ("V7.3.3", "V10.3.2"), ("CWE-353",)),
+    "advisory": (("053-751", "715-334"), ("V1.14.3", "V14.2.1"), ("CWE-1104",)),
+    "advisory.malicious_package": (
+        ("053-751", "307-507"),
+        ("V1.14.3", "V14.2.1"),
+        ("CWE-1104", "CWE-829"),
+    ),
+    "advisory.vulnerable_package": (("053-751", "715-334"), ("V1.14.3", "V14.2.1"), ("CWE-1104",)),
+    "advisory.invalid_bundle": _MALFORMED,
+    "advisory.canary_failed": (("053-751",), ("V1.14.3",), ("CWE-345",)),
     # Audit trail
     "audit": (("148-420", "184-284"), ("V7.1.3", "V7.3.3"), ()),
     "proxy": (("184-284",), ("V7.1.3",), ()),

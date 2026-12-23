@@ -1,0 +1,47 @@
+{
+  "schema": "toolpin-conformance-audit-head/1",
+  "description": "Language-neutral conformance vectors for optional signed audit head receipts binding head_hash, record count, and policy_sha256.",
+  "cases": [
+    {
+      "id": "valid-signed-head-with-policy",
+      "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hmac_key": "test-signing-key-01",
+      "tamper": null,
+      "expect_ok": true,
+      "expect_rules": []
+    },
+    {
+      "id": "tampered-policy-sha256",
+      "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hmac_key": "test-signing-key-01",
+      "tamper": "policy_sha256",
+      "expect_ok": false,
+      "expect_rules": [
+        "audit.head_invalid",
+        "audit.head_policy_mismatch"
+      ]
+    },
+    {
+      "id": "wrong-hmac-key",
+      "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hmac_key": "test-signing-key-01",
+      "verify_key": "wrong-key-99",
+      "tamper": null,
+      "expect_ok": false,
+      "expect_rules": [
+        "audit.head_invalid"
+      ]
+    },
+    {
+      "id": "unsigned-rejected-when-signature-required",
+      "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hmac_key": null,
+      "require_signature": true,
+      "tamper": null,
+      "expect_ok": false,
+      "expect_rules": [
+        "audit.head_unsigned"
+      ]
+    }
+  ]
+}

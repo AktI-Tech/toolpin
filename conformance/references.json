@@ -38,6 +38,10 @@
       "577-260": "Enforce integrity check for externally hosted assets (eg SRI)",
       "636-854": "Encrypt all communications",
       "774-888": "Do not store secrets in the code",
+      "053-751": "Force build pipeline to check outdated/insecure components",
+      "515-021": "Sandbox, containerize and/or isolate applications at the network level",
+      "715-334": "Update third party components build- or compile time",
+      "860-084": "Sandbox third party libraries",
       "857-718": "Protect against OS command injection attack"
     },
     "asvs": {
@@ -65,6 +69,10 @@
       "V13.2.6": "Verify that the message headers and payload are trustworthy and not modified in transit. Requiring strong encryption for transport (TLS only) may be sufficient in many cases as it provides both confidentiality and integrity protection. Per-message digital signatures can provide additional assurance on top of the transport protections for high-security applications but bring with them additional complexity and risks to weigh against the benefits.",
       "V14.2.4": "Verify that third party components come from pre-defined, trusted and continually maintained repositories.",
       "V14.5.3": "Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header uses a strict allow list of trusted domains and subdomains to match against and does not support the \"null\" origin.",
+      "V1.14.3": "Verify that the build pipeline warns of out-of-date or insecure components and takes appropriate actions.",
+      "V1.14.5": "Verify that application deployments adequately sandbox, containerize and/or isolate at the network level to delay and deter attackers from attacking other applications, especially when they are performing sensitive or dangerous actions such as deserialization.",
+      "V14.2.1": "Verify that all components are up to date, preferably using a dependency checker during build or compile time.",
+      "V14.2.6": "Verify that the attack surface is reduced by sandboxing or encapsulating third party libraries to expose only the required behaviour into the application.",
       "V14.5.4": "Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer token, are authenticated by the application."
     },
     "cwe": {
@@ -93,6 +101,9 @@
       "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
       "CWE-918": "Server-Side Request Forgery",
       "CWE-1286": "Improper Validation of Syntactic Correctness of Input",
+      "CWE-250": "Execution with Unnecessary Privileges",
+      "CWE-444": "Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')",
+      "CWE-1104": "Use of Unmaintained Third Party Components",
       "CWE-1427": "Improper Neutralization of Input Used for LLM Prompting"
     }
   },
@@ -1340,6 +1351,279 @@
       "cwe": [
         "CWE-522",
         "CWE-285"
+      ]
+    },
+    "http.duplicate_host": {
+      "opencre": [
+        "541-441",
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-444",
+        "CWE-346"
+      ]
+    },
+    "http.duplicate_origin": {
+      "opencre": [
+        "316-272",
+        "541-441"
+      ],
+      "asvs": [
+        "V14.5.3",
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-444",
+        "CWE-346"
+      ]
+    },
+    "http.duplicate_header": {
+      "opencre": [
+        "541-441",
+        "426-842"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-444",
+        "CWE-20"
+      ]
+    },
+    "a2a": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "a2a.invalid_card": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "a2a.insecure_url": {
+      "opencre": [
+        "028-728",
+        "636-854"
+      ],
+      "asvs": [
+        "V9.2.2",
+        "V12.6.1"
+      ],
+      "cwe": [
+        "CWE-319",
+        "CWE-918"
+      ]
+    },
+    "a2a.plaintext_secret": {
+      "opencre": [
+        "774-888",
+        "340-375",
+        "227-045"
+      ],
+      "asvs": [
+        "V2.10.4",
+        "V6.4.1"
+      ],
+      "cwe": [
+        "CWE-798",
+        "CWE-312"
+      ]
+    },
+    "a2a.pin_changed": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "a2a.pin_missing": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "sandbox": {
+      "opencre": [
+        "860-084",
+        "515-021"
+      ],
+      "asvs": [
+        "V14.2.6",
+        "V1.14.5"
+      ],
+      "cwe": [
+        "CWE-250"
+      ]
+    },
+    "sandbox.unavailable": {
+      "opencre": [
+        "860-084",
+        "515-021"
+      ],
+      "asvs": [
+        "V14.2.6",
+        "V1.14.5"
+      ],
+      "cwe": [
+        "CWE-250"
+      ]
+    },
+    "sandbox.profile_invalid": {
+      "opencre": [
+        "860-084",
+        "653-242"
+      ],
+      "asvs": [
+        "V14.2.6",
+        "V5.1.4"
+      ],
+      "cwe": [
+        "CWE-250",
+        "CWE-20"
+      ]
+    },
+    "sandbox.env_passthru_risk": {
+      "opencre": [
+        "368-633",
+        "227-045"
+      ],
+      "asvs": [
+        "V4.1.3",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-250",
+        "CWE-200"
+      ]
+    },
+    "audit.head_invalid": {
+      "opencre": [
+        "148-420",
+        "426-842"
+      ],
+      "asvs": [
+        "V7.3.3",
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-347",
+        "CWE-353"
+      ]
+    },
+    "audit.head_policy_mismatch": {
+      "opencre": [
+        "148-420",
+        "307-507"
+      ],
+      "asvs": [
+        "V7.3.3",
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-345"
+      ]
+    },
+    "audit.head_unsigned": {
+      "opencre": [
+        "148-420",
+        "307-507"
+      ],
+      "asvs": [
+        "V7.3.3",
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "advisory": {
+      "opencre": [
+        "053-751",
+        "715-334"
+      ],
+      "asvs": [
+        "V1.14.3",
+        "V14.2.1"
+      ],
+      "cwe": [
+        "CWE-1104"
+      ]
+    },
+    "advisory.malicious_package": {
+      "opencre": [
+        "053-751",
+        "307-507"
+      ],
+      "asvs": [
+        "V1.14.3",
+        "V14.2.1"
+      ],
+      "cwe": [
+        "CWE-1104",
+        "CWE-829"
+      ]
+    },
+    "advisory.vulnerable_package": {
+      "opencre": [
+        "053-751",
+        "715-334"
+      ],
+      "asvs": [
+        "V1.14.3",
+        "V14.2.1"
+      ],
+      "cwe": [
+        "CWE-1104"
+      ]
+    },
+    "advisory.invalid_bundle": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "advisory.canary_failed": {
+      "opencre": [
+        "053-751"
+      ],
+      "asvs": [
+        "V1.14.3"
+      ],
+      "cwe": [
+        "CWE-345"
       ]
     },
     "audit": {

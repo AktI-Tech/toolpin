@@ -48,6 +48,13 @@ from toolpin.signing import (
     verify_lockfile,
 )
 from toolpin.snapshot import detail_findings, drift_details, format_details
+from toolpin.stage4cli import (
+    cmd_a2a,
+    cmd_audit_head_sign,
+    cmd_audit_verify_head,
+    cmd_sandbox,
+    run_advisory_check,
+)
 
 DEFAULT_LOCK = "toolpin.lock"
 
@@ -563,6 +570,19 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
                     tool=name,
                 )
             )
+    if getattr(args, "advisory_bundle", None) or getattr(args, "verify_canary", False):
+        from toolpin import advisory
+
+        pkgs: list[advisory.PackageRef] = []
+        if args.lock and Path(args.lock).exists():
+            pkgs.extend(advisory.extract_packages_from_lock(read_lock(args.lock), source=args.lock))
+        if command:
+            pkgs.extend(advisory.extract_packages_from_command(command, source="command"))
+        fs += run_advisory_check(
+            getattr(args, "advisory_bundle", None),
+            pkgs,
+            verify_canary_flag=bool(getattr(args, "verify_canary", False)),
+        )
     if args.sarif:
         write_sarif(args.sarif, fs, args.lock, "scan")
     if args.json:
@@ -578,6 +598,15 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
 
 
 def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
+    if args.action == "verify-head":
+        return cmd_audit_verify_head(args, _refs)
+    if args.action == "head" and (
+        getattr(args, "sign", False)
+        or getattr(args, "out", None)
+        or getattr(args, "hmac_key_env", None)
+        or getattr(args, "hmac_key_file", None)
+    ):
+        return cmd_audit_head_sign(args, _refs)
     ok, _n, msg = audit.verify(args.log)
     identity_findings: list[Finding] = []
     if ok and args.action == "verify":
@@ -1103,6 +1132,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="opt-in: send live Host/Origin probes to configured HTTP servers (loopback only "
         "unless --allow-private-probe); no network access without this flag",
     )
+    sc.add_argument(
+        "--advisory-bundle",
+        metavar="FILE",
+        help="offline JSON advisory bundle (toolpin-advisory-bundle/1 or OSV) for MAL-* checks",
+    )
+    sc.add_argument(
+        "--verify-canary",
+        action="store_true",
+        help="run built-in positive-control canary (MAL-0000-CANARY) to verify scanner fires",
+    )
     sc.set_defaults(func=cmd_scan)
 
     pb = sub.add_parser(
@@ -1115,8 +1154,30 @@ def build_parser() -> argparse.ArgumentParser:
     pb.set_defaults(func=cmd_probe)
 
     au = sub.add_parser("audit", help="audit log tools")
-    au.add_argument("action", choices=["verify", "head"])
+    au.add_argument("action", choices=["verify", "head", "verify-head"])
     au.add_argument("log")
+    au.add_argument(
+        "--sign",
+        action="store_true",
+        help="head: emit a JSON head receipt (signed with HMAC-SHA256 when key is provided)",
+    )
+    au.add_argument("--out", metavar="FILE", help="head: write JSON receipt to FILE")
+    au.add_argument("--receipt", metavar="FILE", help="verify-head: JSON receipt file to verify")
+    au.add_argument(
+        "--policy", metavar="FILE", help="bind or verify policy_sha256 from policy file"
+    )
+    au.add_argument("--policy-sha256", metavar="HEX", help="explicit expected/bound policy_sha256")
+    au.add_argument("--hmac-key-env", metavar="VAR", help="env var holding HMAC-SHA256 signing key")
+    au.add_argument("--hmac-key-file", metavar="FILE", help="file holding HMAC-SHA256 signing key")
+    au.add_argument("--key-id", metavar="ID", help="key identifier stored in signature metadata")
+    au.add_argument("--server-id", metavar="ID", help="optional server_id scope bound into receipt")
+    au.add_argument("--agent-id", metavar="ID", help="optional agent_id scope bound into receipt")
+    au.add_argument(
+        "--require-signature",
+        action="store_true",
+        help="verify-head: fail if receipt is unsigned",
+    )
+    au.add_argument("--json", action="store_true", help="verify-head: JSON output")
     au.add_argument(
         "--fail-on-shared-credential",
         action="store_true",
@@ -1170,7 +1231,49 @@ def build_parser() -> argparse.ArgumentParser:
     mu.add_argument("--json", action="store_true", help="check: JSON output")
     mu.add_argument("-v", "--verbose", action="store_true")
     add_session_opts(mu)
+    mu.add_argument(
+        "--advisory-bundle",
+        metavar="FILE",
+        help="check: offline JSON advisory bundle for MAL-* / CVE checks across servers",
+    )
+    mu.add_argument(
+        "--verify-canary",
+        action="store_true",
+        help="check: run built-in positive-control canary (MAL-0000-CANARY)",
+    )
+    mu.add_argument(
+        "--sandbox-profile",
+        metavar="FILE",
+        help="check: validate a declarative sandbox profile (JSON/YAML)",
+    )
     mu.set_defaults(func=cmd_multi)
+
+    a2 = sub.add_parser("a2a", help="validate, screen and pin A2A Agent Cards")
+    a2.add_argument("action", choices=["check", "pin", "diff"])
+    a2.add_argument("--file", metavar="FILE", help="local A2A Agent Card JSON file")
+    a2.add_argument("--url", metavar="URL", help="opt-in live fetch URL (SSRF-guarded, no creds)")
+    a2.add_argument("--pin-file", metavar="FILE", help="A2A pin file (toolpin-a2a-pin/1)")
+    a2.add_argument("--agent-id", metavar="ID", help="agent identifier in the pin file")
+    a2.add_argument(
+        "--trust",
+        choices=["trusted", "internal", "untrusted"],
+        default="untrusted",
+        help="trust tier stored when pinning (default: untrusted)",
+    )
+    a2.add_argument("--actor-act", metavar="JSON", help="optional RFC 8693 actor chain JSON")
+    a2.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="allow private/RFC1918 URLs during validation or fetch",
+    )
+    a2.add_argument("--json", action="store_true")
+    a2.set_defaults(func=lambda a, c: cmd_a2a(a, c, _refs))
+
+    sb = sub.add_parser("sandbox", help="validate declarative sandbox launch profiles")
+    sb.add_argument("action", choices=["check"])
+    sb.add_argument("--profile", metavar="FILE", help="sandbox profile JSON/YAML file")
+    sb.add_argument("--json", action="store_true")
+    sb.set_defaults(func=lambda a, c: cmd_sandbox(a, c, _refs))
 
     ow = sub.add_parser(
         "owasp", help="print the OWASP mapping table and the OpenCRE/ASVS/CWE references"

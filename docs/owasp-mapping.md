@@ -90,12 +90,37 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `taint.session_state_invalid` | MCP08 (Lack of Audit and Telemetry), MCP10 (Context Injection & Over-Sharing) |
 | `identity` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse), ASI07 (Insecure Inter-Agent Communication), MCP08 (Lack of Audit and Telemetry) |
 | `identity.shared_credential_across_agents` | MCP07 (Insufficient Authentication & Authorization), MCP01 (Token Mismanagement & Secret Exposure), ASI03 (Identity and Privilege Abuse), ASI07 (Insecure Inter-Agent Communication) |
+| `http.duplicate_host` | MCP07 (Insufficient Authentication & Authorization), MCP08 (Lack of Audit and Telemetry), ASI03 (Identity and Privilege Abuse) |
+| `http.duplicate_origin` | MCP07 (Insufficient Authentication & Authorization), MCP08 (Lack of Audit and Telemetry), ASI03 (Identity and Privilege Abuse) |
+| `http.duplicate_header` | MCP07 (Insufficient Authentication & Authorization), MCP08 (Lack of Audit and Telemetry) |
+| `a2a` | ASI07 (Insecure Inter-Agent Communication), MCP07 (Insufficient Authentication & Authorization) |
+| `a2a.invalid_card` | ASI07 (Insecure Inter-Agent Communication), MCP08 (Lack of Audit and Telemetry) |
+| `a2a.insecure_url` | ASI07 (Insecure Inter-Agent Communication), MCP07 (Insufficient Authentication & Authorization) |
+| `a2a.plaintext_secret` | ASI07 (Insecure Inter-Agent Communication), MCP01 (Token Mismanagement & Secret Exposure), LLM02 (Sensitive Information Disclosure) |
+| `a2a.pin_changed` | ASI07 (Insecure Inter-Agent Communication), MCP04 (Software Supply Chain Attacks & Dependency Tampering) |
+| `a2a.pin_missing` | ASI07 (Insecure Inter-Agent Communication), MCP04 (Software Supply Chain Attacks & Dependency Tampering) |
+| `sandbox` | MCP05 (Command Injection & Execution), ASI05 (Unexpected Code Execution (RCE)) |
+| `sandbox.unavailable` | MCP05 (Command Injection & Execution), ASI05 (Unexpected Code Execution (RCE)) |
+| `sandbox.profile_invalid` | MCP05 (Command Injection & Execution), ASI05 (Unexpected Code Execution (RCE)) |
+| `sandbox.env_passthru_risk` | MCP01 (Token Mismanagement & Secret Exposure), MCP05 (Command Injection & Execution), ASI05 (Unexpected Code Execution (RCE)) |
+| `audit.head_invalid` | MCP08 (Lack of Audit and Telemetry) |
+| `audit.head_policy_mismatch` | MCP08 (Lack of Audit and Telemetry), MCP02 (Privilege Escalation via Scope Creep) |
+| `audit.head_unsigned` | MCP08 (Lack of Audit and Telemetry) |
+| `advisory` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `advisory.malicious_package` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `advisory.vulnerable_package` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `advisory.invalid_bundle` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), MCP08 (Lack of Audit and Telemetry) |
+| `advisory.canary_failed` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), MCP08 (Lack of Audit and Telemetry) |
 | `audit` | MCP08 (Lack of Audit and Telemetry) |
 | `proxy` | MCP08 (Lack of Audit and Telemetry) |
 
-MCP: https://owasp.org/www-project-mcp-top-10/
-ASI: https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
-LLM: https://genai.owasp.org/llm-top-10/
+## Sources
+
+- **MCP:** https://owasp.org/www-project-mcp-top-10/
+- **ASI:** https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+- **LLM:** https://genai.owasp.org/llm-top-10/
+
+## OpenCRE, OWASP ASVS 4.0.3 and CWE references
 
 ## OpenCRE, OWASP ASVS 4.0.3 and CWE references
 
@@ -210,6 +235,27 @@ the family.
 | `taint.session_state_invalid` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing | V4.1.5 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
 | `identity` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.1, V7.1.3 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials, [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
 | `identity.shared_credential_across_agents` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.1, V7.1.3 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials, [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `http.duplicate_host` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-444](https://cwe.mitre.org/data/definitions/444.html) Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling'), [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `http.duplicate_origin` | [316-272](https://www.opencre.org/cre/316-272) Whitelist CORS resources, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V14.5.3, V5.1.3 | [CWE-444](https://cwe.mitre.org/data/definitions/444.html) Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling'), [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `http.duplicate_header` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V5.1.3 | [CWE-444](https://cwe.mitre.org/data/definitions/444.html) Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling'), [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `a2a` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `a2a.invalid_card` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `a2a.insecure_url` | [028-728](https://www.opencre.org/cre/028-728) SSRF protection, [636-854](https://www.opencre.org/cre/636-854) Encrypt all communications | V9.2.2, V12.6.1 | [CWE-319](https://cwe.mitre.org/data/definitions/319.html) Cleartext Transmission of Sensitive Information, [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
+| `a2a.plaintext_secret` | [774-888](https://www.opencre.org/cre/774-888) Do not store secrets in the code, [340-375](https://www.opencre.org/cre/340-375) Use a dedicated secrets management solution, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V2.10.4, V6.4.1 | [CWE-798](https://cwe.mitre.org/data/definitions/798.html) Use of Hard-coded Credentials, [CWE-312](https://cwe.mitre.org/data/definitions/312.html) Cleartext Storage of Sensitive Information |
+| `a2a.pin_changed` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `a2a.pin_missing` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `sandbox` | [860-084](https://www.opencre.org/cre/860-084) Sandbox third party libraries, [515-021](https://www.opencre.org/cre/515-021) Sandbox, containerize and/or isolate applications at the network level | V14.2.6, V1.14.5 | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) Execution with Unnecessary Privileges |
+| `sandbox.unavailable` | [860-084](https://www.opencre.org/cre/860-084) Sandbox third party libraries, [515-021](https://www.opencre.org/cre/515-021) Sandbox, containerize and/or isolate applications at the network level | V14.2.6, V1.14.5 | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) Execution with Unnecessary Privileges |
+| `sandbox.profile_invalid` | [860-084](https://www.opencre.org/cre/860-084) Sandbox third party libraries, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V14.2.6, V5.1.4 | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) Execution with Unnecessary Privileges, [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `sandbox.env_passthru_risk` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V4.1.3, V8.3.4 | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) Execution with Unnecessary Privileges, [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor |
+| `audit.head_invalid` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V7.3.3, V10.3.2 | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) Improper Verification of Cryptographic Signature, [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `audit.head_policy_mismatch` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V7.3.3, V10.3.2 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `audit.head_unsigned` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V7.3.3, V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `advisory` | [053-751](https://www.opencre.org/cre/053-751) Force build pipeline to check outdated/insecure components, [715-334](https://www.opencre.org/cre/715-334) Update third party components build- or compile time | V1.14.3, V14.2.1 | [CWE-1104](https://cwe.mitre.org/data/definitions/1104.html) Use of Unmaintained Third Party Components |
+| `advisory.malicious_package` | [053-751](https://www.opencre.org/cre/053-751) Force build pipeline to check outdated/insecure components, [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V1.14.3, V14.2.1 | [CWE-1104](https://cwe.mitre.org/data/definitions/1104.html) Use of Unmaintained Third Party Components, [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `advisory.vulnerable_package` | [053-751](https://www.opencre.org/cre/053-751) Force build pipeline to check outdated/insecure components, [715-334](https://www.opencre.org/cre/715-334) Update third party components build- or compile time | V1.14.3, V14.2.1 | [CWE-1104](https://cwe.mitre.org/data/definitions/1104.html) Use of Unmaintained Third Party Components |
+| `advisory.invalid_bundle` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `advisory.canary_failed` | [053-751](https://www.opencre.org/cre/053-751) Force build pipeline to check outdated/insecure components | V1.14.3 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
 | `audit` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3, V7.3.3 | - |
 | `proxy` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3 | - |
 
@@ -244,6 +290,10 @@ OpenCRE entries used:
 - [577-260](https://www.opencre.org/cre/577-260) Enforce integrity check for externally hosted assets (eg SRI)
 - [636-854](https://www.opencre.org/cre/636-854) Encrypt all communications
 - [774-888](https://www.opencre.org/cre/774-888) Do not store secrets in the code
+- [053-751](https://www.opencre.org/cre/053-751) Force build pipeline to check outdated/insecure components
+- [515-021](https://www.opencre.org/cre/515-021) Sandbox, containerize and/or isolate applications at the network level
+- [715-334](https://www.opencre.org/cre/715-334) Update third party components build- or compile time
+- [860-084](https://www.opencre.org/cre/860-084) Sandbox third party libraries
 - [857-718](https://www.opencre.org/cre/857-718) Protect against OS command injection attack
 
 ASVS 4.0.3 requirements used:
@@ -272,8 +322,12 @@ ASVS 4.0.3 requirements used:
 - V13.2.6: Verify that the message headers and payload are trustworthy and not modified in transit. Requiring strong encryption for transport (TLS only) may be sufficient in many cases as it provides both confidentiality and integrity protection. Per-message digital signatures can provide additional assurance on top of the transport protections for high-security applications but bring with them additional complexity and risks to weigh against the benefits.
 - V14.2.4: Verify that third party components come from pre-defined, trusted and continually maintained repositories.
 - V14.5.3: Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header uses a strict allow list of trusted domains and subdomains to match against and does not support the "null" origin.
+- V1.14.3: Verify that the build pipeline warns of out-of-date or insecure components and takes appropriate actions.
+- V1.14.5: Verify that application deployments adequately sandbox, containerize and/or isolate at the network level to delay and deter attackers from attacking other applications, especially when they are performing sensitive or dangerous actions such as deserialization.
+- V14.2.1: Verify that all components are up to date, preferably using a dependency checker during build or compile time.
+- V14.2.6: Verify that the attack surface is reduced by sandboxing or encapsulating third party libraries to expose only the required behaviour into the application.
 - V14.5.4: Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer token, are authenticated by the application.
 
-OpenCRE: https://www.opencre.org/
-ASVS: https://github.com/OWASP/ASVS/tree/v4.0.3_release
-CWE: https://cwe.mitre.org/
+- **OpenCRE:** https://www.opencre.org/
+- **ASVS:** https://github.com/OWASP/ASVS/tree/v4.0.3_release
+- **CWE:** https://cwe.mitre.org/

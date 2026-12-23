@@ -30,7 +30,7 @@ import socket
 import ssl
 import sys
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -451,6 +451,66 @@ def expected_mcp_headers(body: Any) -> tuple[str | None, str | None]:
         if isinstance(raw, str):
             name = raw
     return method, name
+
+
+# Headers that MUST NOT appear more than once on an HTTP request (RFC 9110 §7.2,
+# RFC 9112 §6.3, and MCP Streamable HTTP singleton transport/auth headers).
+SINGLETON_TRANSPORT_HEADERS: tuple[tuple[str, str], ...] = (
+    ("host", "Host"),
+    ("origin", "Origin"),
+    ("content-length", "Content-Length"),
+    ("transfer-encoding", "Transfer-Encoding"),
+    ("mcp-protocol-version", "MCP-Protocol-Version"),
+    ("mcp-session-id", "Mcp-Session-Id"),
+    ("last-event-id", "Last-Event-Id"),
+    ("authorization", "Authorization"),
+)
+
+
+def validate_duplicate_headers(raw_headers: Sequence[tuple[str, str]]) -> list[Finding]:
+    """Reject repeated singleton HTTP/MCP headers before dict collapsing (RFC 9110 §7.2).
+
+    Collapsing repeated headers into a dict silently keeps only the last (or first)
+    value, allowing proxy/intermediary disagreement on Host, Origin, Content-Length,
+    Transfer-Encoding, or MCP transport headers.
+    """
+    counts: dict[str, int] = {}
+    for name, _value in raw_headers:
+        nl = name.lower()
+        counts[nl] = counts.get(nl, 0) + 1
+    findings: list[Finding] = []
+    for key, display in SINGLETON_TRANSPORT_HEADERS:
+        n = counts.get(key, 0)
+        if n <= 1:
+            continue
+        if key == "host":
+            findings.append(
+                Finding(
+                    "http.duplicate_host",
+                    "high",
+                    f"multiple Host headers ({n}) in request (RFC 9110 §7.2)",
+                    location="http",
+                )
+            )
+        elif key == "origin":
+            findings.append(
+                Finding(
+                    "http.duplicate_origin",
+                    "high",
+                    f"multiple Origin headers ({n}) in request",
+                    location="http",
+                )
+            )
+        else:
+            findings.append(
+                Finding(
+                    "http.duplicate_header",
+                    "high",
+                    f"multiple {display} headers ({n}) in request",
+                    location="http",
+                )
+            )
+    return findings
 
 
 def _header_get(headers: Mapping[str, str], target: str) -> str | None:
@@ -1404,8 +1464,27 @@ class HttpProxyServer:
         headers: dict[str, str],
         *,
         strict_version: bool = False,
+        raw_headers: Sequence[tuple[str, str]] | None = None,
     ) -> bool:
-        """Validate Host, Origin and MCP-Protocol-Version. Returns False if rejected."""
+        """Validate duplicate singleton headers, Host, Origin and MCP-Protocol-Version."""
+        raw = list(raw_headers) if raw_headers is not None else list(handler.headers.items())
+        dup_findings = validate_duplicate_headers(raw)
+        if dup_findings:
+            self.relay._event(
+                "http_request",
+                dup_findings,
+                method=handler.command,
+                path=handler.path,
+                status=400,
+                decision="deny",
+            )
+            self._send_json(
+                handler,
+                400,
+                _rpc_error(None, -32600, f"{NOTICE} {dup_findings[0].message}"),
+            )
+            return False
+
         f_host = validate_host(
             _header_get(headers, "Host"),
             self.cfg.allowed_hosts or None,

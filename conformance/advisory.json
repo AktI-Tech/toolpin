@@ -1,0 +1,105 @@
+{
+  "schema": "toolpin-conformance-advisory/1",
+  "description": "Language-neutral conformance vectors for offline advisory / MAL-* lockfile scanning and positive-control canary verification.",
+  "bundle": {
+    "schema": "toolpin-advisory-bundle/1",
+    "advisories": [
+      {
+        "id": "MAL-2026-9999",
+        "summary": "Trojanized MCP helper package exfiltrating credentials",
+        "severity": "high",
+        "affected": [
+          {
+            "package": {
+              "ecosystem": "npm",
+              "name": "@evil/mcp-helper"
+            },
+            "versions": [
+              "1.0.0",
+              "1.0.1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CVE-2026-12345",
+        "summary": "Path traversal in legacy MCP filesystem wrapper",
+        "severity": "medium",
+        "affected": [
+          {
+            "package": {
+              "ecosystem": "pypi",
+              "name": "mcp-fs-legacy"
+            },
+            "versions": [
+              "0.2.0"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "mal-package-exact-version-match",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@evil/mcp-helper",
+          "version": "1.0.1"
+        }
+      ],
+      "expect_rules": [
+        "advisory.malicious_package"
+      ]
+    },
+    {
+      "id": "mal-package-unpinned-matches",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@evil/mcp-helper",
+          "version": null
+        }
+      ],
+      "expect_rules": [
+        "advisory.malicious_package"
+      ]
+    },
+    {
+      "id": "mal-package-safe-version-clean",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@evil/mcp-helper",
+          "version": "2.0.0"
+        }
+      ],
+      "expect_rules": []
+    },
+    {
+      "id": "cve-package-matches",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "mcp-fs-legacy",
+          "version": "0.2.0"
+        }
+      ],
+      "expect_rules": [
+        "advisory.vulnerable_package"
+      ]
+    },
+    {
+      "id": "clean-package-no-findings",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@modelcontextprotocol/server-filesystem",
+          "version": "1.0.0"
+        }
+      ],
+      "expect_rules": []
+    }
+  ]
+}

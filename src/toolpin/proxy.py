@@ -581,23 +581,39 @@ class Proxy:
                 reason = c_reason
             elif reason is None and c_confirm is not None and not confirmed:
                 confirm_reasons.append(c_confirm)
+        logged_args = (
+            self.session.redact_matched_arguments(args)
+            if (self.session is not None and self.policy.cross_server_redact_matched_args)
+            else args
+        )
         if reason is None and confirm_reasons:
             return self._ask_confirmation(
-                msg, name, args, confirm_reasons, findings, provenance=provenance
+                msg,
+                name,
+                args,
+                confirm_reasons,
+                findings,
+                provenance=provenance,
+                logged_args=logged_args,
             )
         if reason is None:
             self._event(
                 "tool_call",
                 findings,
                 tool=name,
-                arguments=args,
+                arguments=logged_args,
                 decision="allow",
                 **({"confirmed": True} if confirmed else {}),
                 **provenance,
             )
             return None
         self._event(
-            "tool_call_blocked", findings, tool=name, arguments=args, decision="deny", **provenance
+            "tool_call_blocked",
+            findings,
+            tool=name,
+            arguments=logged_args,
+            decision="deny",
+            **provenance,
         )
         self.log(f"blocked call to {name}: {reason}")
         return _blocked_reply(msg["id"], reason)
@@ -659,7 +675,9 @@ class Proxy:
         reasons: list[str],
         findings: list[Finding],
         provenance: dict | None = None,
+        logged_args: Any = None,
     ) -> dict:
+        audit_args = args if logged_args is None else logged_args
         params = msg.get("params") or {}
         can_elicit = self.policy.confirm_method == "elicit" and supports_form_elicitation(
             self.client_caps
@@ -675,7 +693,7 @@ class Proxy:
                 "tool_call_blocked",
                 findings,
                 tool=name,
-                arguments=args,
+                arguments=audit_args,
                 decision="deny",
                 **(provenance or {}),
             )
@@ -689,7 +707,7 @@ class Proxy:
                 "confirmation_requested",
                 findings,
                 tool=name,
-                arguments=args,
+                arguments=audit_args,
                 via="input_required",
                 decision="confirm",
                 **(provenance or {}),
@@ -718,7 +736,7 @@ class Proxy:
             "confirmation_requested",
             findings,
             tool=name,
-            arguments=args,
+            arguments=audit_args,
             via="elicitation",
             decision="confirm",
             **(provenance or {}),

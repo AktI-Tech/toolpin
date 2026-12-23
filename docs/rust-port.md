@@ -154,3 +154,22 @@ One engineer, after Stage 4. About **8 to 10 weeks** in total (L, several sprint
 | cli parity, OTel feature | 0.5 week |
 | maturin wheels, release signing, SBOM, docs | 1 week |
 | side-by-side diffing, shadow mode, fixes | 1 to 2 weeks |
+
+## Stage 4 → Stage 5 rebase checklist (`toolpin-rust`)
+
+When rebasing `/workspace/toolpin-rust` onto the completed Stage 4 conformance suite:
+
+1. **Explicit Python 3.12+ SSRF CIDR tables:** `toolpin-http` must mirror the explicit
+   IPv4/IPv6 CIDR blocklists added in Stage 4 Piece 1 (loopback, RFC 1918, CGNAT
+   `100.64.0.0/10`, link-local/metadata `169.254.0.0/16`, IPv6 ULA/link-local/mapped) rather
+   than relying on version-dependent `is_global` helpers.
+2. **Duplicate `Host` / `Origin` / singleton header rejection:** `toolpin-http` must inspect
+   raw repeated headers (e.g. `HeaderMap::get_all`) before validation and pass every vector in
+   `conformance/http-proxy.json`'s `duplicate_header_cases` (returning HTTP **400** per
+   RFC 9110 §7.2 for duplicate `Host`, duplicate `Origin`, and duplicate `Content-Length` /
+   `Transfer-Encoding` / `MCP-Protocol-Version` / `Mcp-Session-Id` / `Last-Event-Id` /
+   `Authorization`).
+3. **New Stage 4 conformance files:** load and pass `conformance/client-config.json`,
+   `conformance/pinning.json`, `conformance/policy-diff.json`, `conformance/multi-server.json`,
+   `conformance/a2a.json`, `conformance/sandbox.json`, `conformance/audit-head.json`, and
+   `conformance/advisory.json`.

@@ -324,6 +324,56 @@ class SessionTaint:
                 found[key] = Match(out.server, out.tool, self.trust_of(out.server), kind)
         return sorted(found.values(), key=lambda m: (m.server, m.tool or ""))[:MAX_MATCHES]
 
+    def redact_matched_arguments(self, args: Any) -> Any:
+        """Return a copy of args with strings/tokens matching OTHER servers' outputs redacted."""
+        if self.path is not None:
+            with self._locked_file():
+                self._refresh()
+                return self._redact_obj(args)
+        with self._lock:
+            return self._redact_obj(args)
+
+    def _peer_fps(self) -> set[str]:
+        fps: set[str] = set()
+        for out in self._outputs:
+            if out.server != self.server_id:
+                fps.update(out.fps.keys())
+        return fps
+
+    def _redact_string(self, text: str, peer_fps: set[str]) -> str:
+        if not peer_fps or not text:
+            return text
+        norm = normalise(text)
+        if len(norm) >= MIN_VALUE and self._fp("value", norm) in peer_fps:
+            return "[REDACTED:cross_server_taint]"
+
+        def _repl(m: re.Match[str]) -> str:
+            tok = normalise(m.group(0))
+            if len(tok) >= MIN_TOKEN and self._fp("token", tok) in peer_fps:
+                return "[REDACTED:cross_server_taint]"
+            return m.group(0)
+
+        out = _TOKEN.sub(_repl, text)
+        norm_out = normalise(out)
+        if len(norm_out) > WINDOW:
+            for i in range(0, len(norm_out) - WINDOW + 1, STRIDE):
+                if self._fp("substring", norm_out[i : i + WINDOW]) in peer_fps:
+                    return "[REDACTED:cross_server_taint]"
+        return out
+
+    def _redact_obj(self, value: Any, peer_fps: set[str] | None = None) -> Any:
+        if peer_fps is None:
+            peer_fps = self._peer_fps()
+        if not peer_fps:
+            return value
+        if isinstance(value, str):
+            return self._redact_string(value, peer_fps)
+        if isinstance(value, dict):
+            return {k: self._redact_obj(v, peer_fps) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._redact_obj(v, peer_fps) for v in value]
+        return value
+
     def snapshot(self) -> dict:
         """Summary without fingerprints or the key (for status output)."""
         with self._lock:

@@ -73,10 +73,9 @@ across servers (Stage 4, multi-server mode).
   detect cross-server tool shadowing (MCP03).
 - **Shared session state across servers**, so session taint follows data from one server's
   output to another server's sink (found by the FinBot adapter).
-- **A2A support**: verify Agent Card signatures and pin Agent Cards like tools (ASI07).
-- **Sandboxed launch profiles** for untrusted servers (MCP05, ASI05).
-- A threat model of an MCP client, proxy and server deployment for the OWASP Threat Model
-  Library, and an OWASP project application once there are human project leaders.
+- **A2A support** *(done in Stage 4)*: validate, screen, and canonical-SHA-256-pin Agent Cards (`toolpin a2a check|pin|diff`, `conformance/a2a.json`) (ASI07).
+- **Sandboxed launch profiles** *(done in Stage 4)*: declarative env-scrubbed launch profiles with optional `bwrap`/`firejail` wrapping and fail-closed reporting (`toolpin sandbox check`, `conformance/sandbox.json`) (MCP05, ASI05).
+- Local OWASP Threat Model Library draft (`docs/owasp-threat-model-draft.md`, held until PR #58 merges), optional signed audit head receipts (`toolpin audit head --sign`), and offline `MAL-*` advisory scanner with `MAL-0000-CANARY` positive control *(done in Stage 4)*.
 
 ## Stage 5: Rust rewrite (after Stage 4, L)
 Rewrite toolpin in Rust once the features are settled. Full plan: [rust-port.md](rust-port.md).

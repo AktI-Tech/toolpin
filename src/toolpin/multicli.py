@@ -187,7 +187,7 @@ def _multi_config(path: str) -> dict:
         raw = raw or {}
         if not isinstance(raw, dict):
             raise PolicyError(f"{path}: servers.{sid} must be a mapping")
-        bad = set(raw) - {"trust", "policy", "lock", "command", "audit"}
+        bad = set(raw) - {"trust", "policy", "lock", "command", "audit", "sandbox"}
         if bad:
             raise PolicyError(f"{path}: servers.{sid}: unknown keys {sorted(map(str, bad))}")
         trust = raw.get("trust", "untrusted")
@@ -213,6 +213,7 @@ def _multi_config(path: str) -> dict:
             "lock": rel(raw.get("lock"), "lock"),
             "audit": rel(raw.get("audit"), "audit"),
             "command": cmd,
+            "sandbox": raw.get("sandbox"),
         }
     state = doc.get("session_state")
     if not isinstance(state, str) or not state:
@@ -290,6 +291,40 @@ def cmd_multi(args: argparse.Namespace, command: list[str]) -> int:
         if args.action == "run":
             return _multi_run(args, cfg, command)
         findings, locks = _peer_findings(cfg["servers"])
+        from toolpin import advisory, sandbox
+        from toolpin.stage4cli import run_advisory_check
+
+        # Validate per-server sandbox profiles (if declared) or --sandbox-profile
+        for _sid, s in cfg["servers"].items():
+            if s.get("sandbox") is not None:
+                prof, s_findings = sandbox.parse_profile(s["sandbox"])
+                findings.extend(s_findings)
+                if prof is not None and prof.backend != "none":
+                    wres = sandbox.wrap_command(s.get("command") or ["mcp-server"], prof)
+                    findings.extend(wres.findings)
+        if getattr(args, "sandbox_profile", None):
+            from toolpin.stage4cli import _load_yaml_or_json
+
+            prof, s_findings = sandbox.parse_profile(_load_yaml_or_json(args.sandbox_profile))
+            findings.extend(s_findings)
+            if prof is not None and prof.backend != "none":
+                wres = sandbox.wrap_command(["mcp-server"], prof)
+                findings.extend(wres.findings)
+        # Run offline advisory scan across multi-server lockfiles & commands
+        if getattr(args, "advisory_bundle", None) or getattr(args, "verify_canary", False):
+            pkgs: list[advisory.PackageRef] = []
+            for sid, lk in locks.items():
+                pkgs.extend(advisory.extract_packages_from_lock(lk, source=sid))
+            for sid, s in cfg["servers"].items():
+                if s.get("command"):
+                    pkgs.extend(advisory.extract_packages_from_command(s["command"], source=sid))
+            findings.extend(
+                run_advisory_check(
+                    getattr(args, "advisory_bundle", None),
+                    pkgs,
+                    verify_canary_flag=bool(getattr(args, "verify_canary", False)),
+                )
+            )
         state = load_state_summary(cfg["session_state"])
     except (PolicyError, SessionStateError) as exc:
         print(f"error: {exc}", file=sys.stderr)

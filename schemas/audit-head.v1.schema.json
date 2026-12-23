@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AktI-Tech/toolpin/blob/main/schemas/audit-head.v1.schema.json",
+  "title": "toolpin signed audit head receipt, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "head_hash",
+    "records",
+    "ts",
+    "receipt_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "toolpin-audit-head/1"
+    },
+    "head_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "records": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "string"
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "server_id": {
+      "type": "string"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "receipt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "key_id",
+        "mac"
+      ],
+      "properties": {
+        "alg": {
+          "const": "hmac-sha256"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "mac": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

@@ -48,6 +48,7 @@ from toolpin.http_proxy import (  # noqa: E402
     decode_mcp_header_value,
     iter_sse_events,
     strip_client_headers,
+    validate_duplicate_headers,
     validate_host,
     validate_ip,
     validate_mcp_headers,
@@ -81,6 +82,10 @@ TARGETS = (
     "collector",
     "policy-diff",
     "session-state",
+    "a2a",
+    "sandbox",
+    "advisory",
+    "audit-head",
 )
 SECRET = "AKIA" + "IOSFODNN7EXAMPLE"  # public AWS documentation example, split
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9])" + SECRET + r"(?![A-Za-z0-9])")
@@ -238,6 +243,12 @@ def t_canonical(data: bytes) -> None:
 
 
 def t_http_headers(data: bytes) -> None:
+    raw_pairs = [
+        (part.split(":", 1)[0], part.split(":", 1)[1])
+        for part in data.decode("utf-8", "replace").splitlines()[:32]
+        if ":" in part
+    ]
+    validate_duplicate_headers(raw_pairs)
     text = data.decode("utf-8", errors="replace")
     parts = text.split("\n")
     v0 = parts[0] if parts else ""
@@ -441,6 +452,78 @@ def t_session_state(data: bytes) -> None:
             assert piece not in stored and piece not in summary, "raw value stored in state"
 
 
+def t_a2a(data: bytes) -> None:
+    from toolpin import a2a
+
+    text = data.decode("utf-8", "replace")
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        a2a.validate_agent_card(text)
+        return
+    a2a.validate_agent_card(doc)
+    if isinstance(doc, dict):
+        try:
+            a2a.card_digest(doc)
+            _aid, pin_doc = a2a.pin_card({"schema": a2a.PIN_SCHEMA, "cards": {}}, doc)
+            a2a.diff_card_pin(doc, pin_doc)
+        except (a2a.A2AError, ValueError):
+            pass
+
+
+def t_sandbox(data: bytes) -> None:
+    from toolpin import sandbox
+
+    text = data.decode("utf-8", "replace")
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        sandbox.parse_profile(text)
+        return
+    prof, _fs = sandbox.parse_profile(doc)
+    if prof is not None:
+        sandbox.wrap_command(
+            ["python3", "srv.py"],
+            prof,
+            base_env={"PATH": "/usr/bin", "AWS_SECRET_ACCESS_KEY": "fuzz-secret"},
+            which=lambda _: None,
+        )
+
+
+def t_advisory(data: bytes) -> None:
+    from toolpin import advisory
+
+    text = data.decode("utf-8", "replace")
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        advisory.parse_advisory_bundle(text)
+        return
+    advs, _fs = advisory.parse_advisory_bundle(doc)
+    if advs:
+        pkgs = [
+            advisory.PackageRef(name="@evil/mcp-helper", version="1.0.0", ecosystem="npm"),
+            advisory.PackageRef(name="mcp-fs-legacy", version=None, ecosystem="pypi"),
+        ]
+        advisory.match_packages(pkgs, advs)
+
+
+def t_audit_head(data: bytes) -> None:
+    import tempfile
+
+    from toolpin import audit
+
+    text = data.decode("utf-8", "replace")
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        doc = text
+    with tempfile.TemporaryDirectory() as d:
+        lp = Path(d) / "a.jsonl"
+        audit.AuditLog(lp).log("tool_call", owasp=["MCP08"], tool="ping")
+        audit.verify_head_receipt(lp, doc, hmac_key=b"fuzz-key", require_signature=True)
+
+
 FUNCS = (
     t_relay_parse,
     t_relay_client,
@@ -457,6 +540,10 @@ FUNCS = (
     t_collector,
     t_policy_diff,
     t_session_state,
+    t_a2a,
+    t_sandbox,
+    t_advisory,
+    t_audit_head,
 )
 
 

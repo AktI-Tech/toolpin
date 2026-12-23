@@ -143,3 +143,23 @@ addressed:
   cases at 0.125 ms p50, with a 4.9% FPR on hard negatives and missed short 2-character
   Chinese compounds. It is defense-in-depth, not a replacement for pinning, policy, taint, or
   confirmation.
+
+## Stage 4 Piece 3 security hardening
+
+- **Duplicate `Host` / `Origin` / singleton header rejection (RFC 9110 §7.2):**
+  `http_proxy.py` previously collapsed `handler.headers.items()` into a `dict`, silently
+  keeping the last duplicate header. Raw header pairs are now inspected by
+  `validate_duplicate_headers()` before collapsing, rejecting duplicate `Host`
+  (`http.duplicate_host`), duplicate `Origin` (`http.duplicate_origin`), and duplicate
+  singleton transport/auth headers (`Content-Length`, `Transfer-Encoding`,
+  `MCP-Protocol-Version`, `Mcp-Session-Id`, `Last-Event-Id`, `Authorization`;
+  `http.duplicate_header`) with HTTP **400** across POST, GET, and DELETE.
+- **Cross-server tainted argument redaction:** opt-in `cross_server.redact_matched_args: true`
+  scrubs cross-server tainted tokens/substrings from audit-logged `arguments` so canary/secret
+  values from peer servers never appear in the audit log while keeping default behavior
+  backward-compatible.
+- **Sandboxed launch profiles:** fail closed by default when `bwrap`/`firejail` or Linux
+  namespaces are unavailable (`sandbox.unavailable`) and never claim `sandboxed: true` without
+  an active wrapper.
+- **Signed audit head receipts:** HMAC-SHA256 signing keys are read from an env var or file and
+  never written to receipts or audit logs.

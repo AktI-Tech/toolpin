@@ -1,0 +1,117 @@
+{
+  "schema": "toolpin-conformance-sandbox/1",
+  "description": "Language-neutral conformance vectors for declarative sandbox launch profiles, env scrubbing, and backend fail-closed handling.",
+  "profile_cases": [
+    {
+      "id": "safe-minimal-bwrap",
+      "profile": {
+        "backend": "bwrap",
+        "fail_closed": true,
+        "cwd": "/workspace/project",
+        "network": "none",
+        "fs_read_only": [
+          "/usr",
+          "/lib"
+        ],
+        "fs_read_write": [
+          "/workspace/project"
+        ]
+      },
+      "expect_valid": true,
+      "expect_rules": []
+    },
+    {
+      "id": "reject-unknown-backend",
+      "profile": {
+        "backend": "docker-magic"
+      },
+      "expect_valid": false,
+      "expect_rules": [
+        "sandbox.profile_invalid"
+      ]
+    },
+    {
+      "id": "reject-cwd-traversal",
+      "profile": {
+        "backend": "bwrap",
+        "cwd": "/workspace/../etc"
+      },
+      "expect_valid": false,
+      "expect_rules": [
+        "sandbox.profile_invalid"
+      ]
+    },
+    {
+      "id": "reject-root-rw-mount",
+      "profile": {
+        "backend": "bwrap",
+        "fs_read_write": [
+          "/"
+        ]
+      },
+      "expect_valid": false,
+      "expect_rules": [
+        "sandbox.profile_invalid"
+      ]
+    },
+    {
+      "id": "flag-wildcard-env-passthru",
+      "profile": {
+        "backend": "none",
+        "env_allowlist": [
+          "*"
+        ]
+      },
+      "expect_valid": true,
+      "expect_rules": [
+        "sandbox.env_passthru_risk"
+      ]
+    },
+    {
+      "id": "flag-sensitive-env-passthru",
+      "profile": {
+        "backend": "none",
+        "env_allowlist": [
+          "PATH",
+          "AWS_SECRET_ACCESS_KEY"
+        ]
+      },
+      "expect_valid": true,
+      "expect_rules": [
+        "sandbox.env_passthru_risk"
+      ]
+    }
+  ],
+  "env_scrub_cases": [
+    {
+      "id": "strips-secrets-keeps-allowlist",
+      "base_env": {
+        "PATH": "/usr/bin",
+        "HOME": "/home/user",
+        "AWS_SECRET_ACCESS_KEY": "super-secret",
+        "GITHUB_TOKEN": "ghp_secret",
+        "CUSTOM_VAR": "ignored"
+      },
+      "profile": {
+        "backend": "none",
+        "env_allowlist": [
+          "PATH",
+          "HOME"
+        ],
+        "env_extra": {
+          "MCP_MODE": "readonly"
+        }
+      },
+      "expect_keys": [
+        "HOME",
+        "MCP_MODE",
+        "PATH"
+      ],
+      "forbid_keys": [
+        "AWS_SECRET_ACCESS_KEY",
+        "GITHUB_TOKEN",
+        "CUSTOM_VAR"
+      ]
+    }
+  ]
+}

@@ -153,3 +153,21 @@ See [scanner.md](scanner.md).
   `collector_cases`.
 
 See [multi-server.md](multi-server.md).
+
+## Stage 4 Piece 3 formats
+
+- **A2A Agent Card pin file (`toolpin-a2a-pin/1`)**: JSON object with `schema` and `cards`
+  mapping `agent_id` to `{name, url, version, sha256, trust, pinned_at, skills, actor_act?}`.
+  Schema: `schemas/a2a-card-pin.v1.schema.json`.
+- **Signed audit head receipt (`toolpin-audit-head/1`)**: JSON object binding `head_hash`,
+  `records`, `ts`, optional `policy_sha256` / `server_id` / `agent_id`, deterministic
+  `receipt_sha256`, and optional stdlib HMAC-SHA256 `signature: {alg, key_id, mac}`.
+  Schema: `schemas/audit-head.v1.schema.json`.
+- **Offline advisory bundle (`toolpin-advisory-bundle/1`)**: JSON object with `schema` and
+  `advisories` (or a raw OSV-style JSON array of `{id, summary?, severity?, affected: [{package: {ecosystem, name}, versions?}]}`).
+- **Sandbox launch profile**: YAML/JSON mapping with `backend` (`none|bwrap|firejail|auto`),
+  `fail_closed` (bool, default `true`), `cwd`, `env_allowlist`, `env_extra`, `network`
+  (`none|loopback|allow`), `fs_read_only`, and `fs_read_write`.
+- **Policy `cross_server.redact_matched_args`**: optional boolean (default `false`). When
+  `true`, cross-server tainted strings/tokens in audit-logged `arguments` are replaced with
+  `[REDACTED:cross_server_taint]`.

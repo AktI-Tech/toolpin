@@ -174,6 +174,7 @@ class Policy:
     cross_server_mode: str | None = None
     cross_server_trust: str = "untrusted"  # this server's tier when no --server-trust is given
     cross_server_servers: dict[str, str] = field(default_factory=dict)  # peer id -> tier
+    cross_server_redact_matched_args: bool = False
     # SHA-256 of the effective policy (set by Policy.load / cli); written on audit decisions.
     digest: str | None = None
 
@@ -281,8 +282,15 @@ class Policy:
         if not isinstance(taint, dict) or set(taint) - {"mode", "sources", "sinks", "open_world"}:
             raise PolicyError("taint: allowed keys are 'mode', 'sources', 'sinks', 'open_world'")
         cross = data.get("cross_server") or {}
-        if not isinstance(cross, dict) or set(cross) - {"mode", "trust", "servers"}:
-            raise PolicyError("cross_server: allowed keys are 'mode', 'trust', 'servers'")
+        if not isinstance(cross, dict) or set(cross) - {
+            "mode",
+            "trust",
+            "servers",
+            "redact_matched_args",
+        }:
+            raise PolicyError(
+                "cross_server: allowed keys are 'mode', 'trust', 'servers', 'redact_matched_args'"
+            )
         cross_servers = cross.get("servers") or {}
         if not isinstance(cross_servers, dict) or not all(
             isinstance(k, str) and v in TRUST_TIERS for k, v in cross_servers.items()
@@ -349,6 +357,7 @@ class Policy:
             cross_server_mode=cross_mode,
             cross_server_trust=cross_trust,
             cross_server_servers=dict(cross_servers),
+            cross_server_redact_matched_args=bool(cross.get("redact_matched_args", False)),
             warnings=warnings,
         )
         for key, allowed in (

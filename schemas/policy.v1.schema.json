@@ -360,6 +360,11 @@
             ]
           },
           "description": "trust tiers of the other servers in the session, by server id; unlisted servers are untrusted"
+        },
+        "redact_matched_args": {
+          "type": "boolean",
+          "default": false,
+          "description": "when true, redact cross-server tainted substrings from audit-logged tool arguments"
         }
       }
     }

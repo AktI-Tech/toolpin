@@ -6,7 +6,33 @@ versioning.
 
 ## [Unreleased]
 
-### Added (Stage 4, in progress)
+### Added (Stage 4, complete — pending release)
+- **Duplicate `Host` / `Origin` / singleton HTTP header rejection** in `http_proxy.py`:
+  inspects raw repeated headers before dict collapsing and rejects duplicate `Host` (RFC 9110
+  §7.2), duplicate `Origin`, and repeated singleton transport/auth headers (`Content-Length`,
+  `Transfer-Encoding`, `MCP-Protocol-Version`, `Mcp-Session-Id`, `Last-Event-Id`,
+  `Authorization`) with HTTP **400** (`http.duplicate_host`, `http.duplicate_origin`,
+  `http.duplicate_header`), plus language-neutral vectors in `conformance/http-proxy.json`.
+- **A2A Agent Card validation & canonical SHA-256 pinning** (`toolpin a2a check|pin|diff`,
+  `schemas/a2a-card-pin.v1.schema.json`, `conformance/a2a.json`): validates required fields,
+  HTTPS/loopback URLs with SSRF CIDR guards, plaintext secrets, and skill-description
+  prompt-injection/collector screening.
+- **Declarative sandboxed launch profiles** (`toolpin sandbox check`, `toolpin multi check`,
+  `conformance/sandbox.json`): minimal scrubbed environment allowlist, explicit `cwd` and
+  mount validation, optional `bwrap`/`firejail` command wrapping, and fail-closed reporting
+  (`sandbox.unavailable`, `sandbox.profile_invalid`, `sandbox.env_passthru_risk`).
+- **Optional signed audit head receipts** (`toolpin audit head --sign`,
+  `toolpin audit verify-head`, `schemas/audit-head.v1.schema.json`,
+  `conformance/audit-head.json`): stdlib HMAC-SHA256 receipts binding chain tip `head_hash`,
+  record count, and `policy_sha256`.
+- **Offline advisory / `MAL-*` lockfile scanner with positive-control canary**
+  (`toolpin scan --advisory-bundle --verify-canary`, `toolpin multi check`,
+  `conformance/advisory.json`): zero-network local JSON advisory matching with built-in
+  `MAL-0000-CANARY` verification.
+- Optional `cross_server.redact_matched_args: true` policy setting to redact cross-server
+  tainted substrings from audit-logged `arguments` (backward-compatible default `false`).
+- Local OWASP Threat Model Library submission draft at `docs/owasp-threat-model-draft.md`
+  (held locally until OWASP Threat Model Library PR #58 merges).
 - Client-config scanner, server-entry pins, redacted definition snapshots and opt-in HTTP
   Host/Origin probes (Piece 1).
 - `screen.call_collector_instruction`: tool descriptions that route other tool calls' names,
