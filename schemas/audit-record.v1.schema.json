@@ -47,6 +47,7 @@
         "server_request_blocked",
         "notification_screened",
         "notification_redacted",
+        "server_request_redacted",
         "relay_rejected",
         "dropped_server_output",
         "proxy_error"

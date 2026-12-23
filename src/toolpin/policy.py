@@ -181,17 +181,33 @@ class Policy:
             "pinning",
         }
         if unknown_top:
-            raise PolicyError(f"unknown top-level keys {sorted(unknown_top)}")
+            raise PolicyError(f"unknown top-level keys {sorted(map(str, unknown_top))}")
+        tools_doc = data.get("tools") or {}
+        if not isinstance(tools_doc, dict):
+            raise PolicyError("tools must be a mapping of tool name to rule")
+        tools_non_str = (
+            [k for k in tools_doc if not isinstance(k, str)] if isinstance(tools_doc, dict) else []
+        )
+        if tools_non_str:
+            raise PolicyError(f"tool names must be strings, got {tools_non_str!r}")
         if data.get("version", 1) != 1:
             raise PolicyError(f"unsupported policy version {data.get('version')!r}")
-        for name, raw in (data.get("tools") or {}).items():
+        for name, raw in tools_doc.items():
             raw = raw or {}
+            if not isinstance(raw, dict):
+                raise PolicyError(f"tools.{name} must be a mapping")
             args = {}
-            for aname, araw in (raw.get("args") or {}).items():
+            args_doc = raw.get("args") or {}
+            if not isinstance(args_doc, dict):
+                raise PolicyError(f"tools.{name}.args must be a mapping of argument name to rule")
+            for aname, araw in args_doc.items():
                 araw = araw or {}
+                if not isinstance(araw, dict):
+                    raise PolicyError(f"tools.{name}.args.{aname} must be a mapping")
                 unknown = set(araw) - {"path_prefixes", "hosts", "regex", "max_length"}
                 if unknown:
-                    raise PolicyError(f"tools.{name}.args.{aname}: unknown keys {sorted(unknown)}")
+                    keys = sorted(map(str, unknown))
+                    raise PolicyError(f"tools.{name}.args.{aname}: unknown keys {keys}")
                 if araw.get("regex"):
                     re.compile(araw["regex"])
                     why = regex_portability(str(araw["regex"]))
@@ -216,6 +232,10 @@ class Policy:
             )
         scr = data.get("screening") or {}
         red = data.get("redaction") or {}
+        if not isinstance(scr, dict):
+            raise PolicyError("screening must be a mapping")
+        if not isinstance(red, dict):
+            raise PolicyError("redaction must be a mapping")
         ann = data.get("annotations") or {}
         if not isinstance(ann, dict) or set(ann) - {"destructive", "open_world"}:
             raise PolicyError("annotations: allowed keys are 'destructive' and 'open_world'")
@@ -310,8 +330,14 @@ class Policy:
     def load(cls, path: str | Path | None) -> Policy:
         if path is None:
             return cls()
-        with open(path, encoding="utf-8") as fh:
-            return cls.from_dict(yaml.safe_load(fh))
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = yaml.safe_load(fh)
+        except yaml.YAMLError as exc:
+            raise PolicyError(f"{path}: not valid YAML ({str(exc).splitlines()[0]})") from exc
+        except UnicodeDecodeError as exc:
+            raise PolicyError(f"{path}: not valid UTF-8") from exc
+        return cls.from_dict(data)
 
     # --------------------------------------------------------------- evaluation
     def is_tool_allowed(self, name: str) -> bool:

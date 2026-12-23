@@ -1,0 +1,88 @@
+# Nightly coverage-guided fuzzing of toolpin (Stage 3).
+# Atheris (libFuzzer) drives fuzz/fuzz_toolpin.py; the stdlib fallback runner checks the same
+# harness with its own coverage guidance. Seeds come from conformance/fuzz-seeds.json.
+name: fuzz-nightly
+
+on:
+  schedule:
+    - cron: "41 19 * * *" # 01:26 Asia/Kathmandu
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Fuzzing time for the Atheris jobs in seconds"
+        required: false
+        default: "600"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  atheris:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e . atheris
+      - run: python fuzz/make_corpus.py fuzz/corpus
+      - name: Restore corpus from the previous run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ matrix.python-version }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.python-version }}-
+      - name: Coverage-guided fuzzing (Atheris)
+        run: |
+          mkdir -p fuzz/artifacts
+          python fuzz/fuzz_toolpin.py fuzz/corpus \
+            -max_total_time="${{ inputs.seconds || '600' }}" \
+            -max_len=65536 -timeout=20 -rss_limit_mb=2048 \
+            -artifact_prefix=fuzz/artifacts/
+      - name: Save corpus for the next run
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ matrix.python-version }}-${{ github.run_id }}
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes-py${{ matrix.python-version }}
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  fallback:
+    # Standard-library coverage-guided runner: same harness, no native dependency.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python fuzz/run_fallback.py --seconds 300
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes-fallback
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30

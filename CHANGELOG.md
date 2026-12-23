@@ -11,6 +11,20 @@ versioning.
   JSON output and audit records, tags and properties in SARIF, and a short suffix in text
   output. `toolpin owasp` prints the references table too. New language-neutral vector
   `conformance/references.json`. See [docs/owasp-mapping.md](docs/owasp-mapping.md).
+- Nightly coverage-guided fuzzing: an Atheris harness (`fuzz/fuzz_toolpin.py`) over relay
+  parsing, both relay directions, screening, redaction, policy loading and canonical JSON,
+  a standard-library coverage-guided fallback (`fuzz/run_fallback.py`), and
+  `.github/workflows/fuzz-nightly.yml`. See [docs/fuzzing.md](docs/fuzzing.md).
+
+### Fixed
+- Malformed policy files (wrong types, non-string keys, invalid YAML) made `toolpin run`
+  stop with a traceback; they now fail with a policy error.
+- An image link with an unparseable URL (such as an unclosed IPv6 bracket) in tool output
+  made the proxy answer "internal error"; it is now screened normally.
+- Secrets in server-initiated sampling and elicitation requests, in 2026-07-28
+  `input_required` requests, and in notifications sent with an id were forwarded without
+  redaction. They are now redacted like tool results (audit event
+  `server_request_redacted`).
 
 ## [0.3.0] - 2026-12-18
 

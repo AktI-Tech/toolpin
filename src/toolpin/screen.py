@@ -213,8 +213,21 @@ MD_IMAGE = re.compile(r"!\[[^\]]{0,200}\]\(\s*<?(https?://[^)\s>]+)>?[^)]*\)")
 HTML_IMG = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']?(https?://[^\"'\s>]+)", _I)
 
 
+def _safe_urlsplit(url: str):
+    """urlsplit() that returns None for URLs it rejects (e.g. an unclosed IPv6 bracket)."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
+
+
 def _looks_like_exfil_url(url: str) -> bool:
-    parts = urlsplit(url)
+    parts = _safe_urlsplit(url)
+    if parts is None:
+        # Unparseable URL: judge the raw text instead of failing.
+        if len(url) > 200:
+            return True
+        return bool(re.search(r"[=?/][A-Za-z0-9+/=_-]{16,}|\{[^}]*\}|\$\w+|%7B", url))
     if len(url) > 200:
         return True
     for _k, v in parse_qsl(parts.query, keep_blank_values=True):
@@ -314,8 +327,9 @@ class Screener:
         for rx in (MD_IMAGE, HTML_IMG):
             for m in rx.finditer(text):
                 url = m.group(1)
-                host = (urlsplit(url).hostname or "").lower()
-                if self._host_allowed(host):
+                parts = _safe_urlsplit(url)
+                host = ((parts.hostname if parts else "") or "").lower()
+                if parts is not None and self._host_allowed(host):
                     continue
                 if _looks_like_exfil_url(url):
                     add(
@@ -357,8 +371,9 @@ def defang_images(text: str, screener: Screener) -> str:
 
     def repl(m: re.Match[str]) -> str:
         url = m.group(1)
-        host = (urlsplit(url).hostname or "").lower()
-        if screener._host_allowed(host) or not _looks_like_exfil_url(url):
+        parts = _safe_urlsplit(url)
+        host = ((parts.hostname if parts else "") or "").lower()
+        if (parts is not None and screener._host_allowed(host)) or not _looks_like_exfil_url(url):
             return m.group(0)
         return f"[image removed by toolpin: {host}]"
 

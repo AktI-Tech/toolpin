@@ -1207,7 +1207,22 @@ class Proxy:
             msg["params"] = self._mark_server_request(method, msg.get("params"), findings)
             self._event("server_request_screened", findings, method=method, decision="flag")
             self._taint("server_requests", findings)
-        elif kind_of(method):
+        if isinstance(msg.get("params"), dict):
+            # Server requests reach the model or the user (sampling, elicitation, and any
+            # other or malformed request the client accepts): redact them like tool results.
+            # Binary "data"/"blob" members are skipped, as for results.
+            if not kind_of(method):
+                # Not a sampling, elicitation or roots request (e.g. a notification sent
+                # with an id). Nothing here is a known binary payload, so redact every
+                # string, including "data".
+                params, rf = self.redactor.redact_obj(msg["params"], "result", None)
+            else:
+                params, rf = self._redact_members(msg["params"], None)
+            if rf:
+                msg = dict(msg)
+                msg["params"] = params
+                self._event("server_request_redacted", rf, method=method)
+        if not findings and kind_of(method):
             self._event("server_request", method=method, decision="allow", owasp=["MCP08"])
         self._write_client(msg)
 
@@ -1235,6 +1250,11 @@ class Proxy:
                 return result, rejected
             if findings:
                 req["params"] = self._mark_server_request(m, req.get("params"), findings)
+            if kind_of(m) and isinstance(req.get("params"), dict):
+                params, rf = self._redact_members(req["params"], tool)
+                if rf:
+                    req["params"] = params
+                    self._event("server_request_redacted", rf, method=m, via=method)
         if all_findings:
             self._event("server_request_screened", all_findings, via=method, decision="flag")
             self._taint("server_requests", all_findings, tool)
