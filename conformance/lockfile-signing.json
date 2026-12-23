@@ -1,0 +1,191 @@
+{
+  "schema": "toolpin-conformance-lockfile-signing/1",
+  "note": "Language-neutral vectors for Stage 3 lockfile canonical digest binding, Sigstore identity/issuer policy matching, URL sanitization, and server package provenance drift detection.",
+  "canonical_digest_cases": [
+    {
+      "id": "minimal-v1-lock",
+      "lock": {
+        "version": 1,
+        "generator": "toolpin 0.3.0",
+        "server": {
+          "name": "demo",
+          "version": "1.0.0",
+          "instructions_sha256": null
+        },
+        "tools": {}
+      },
+      "canonical_json": "{\"generator\":\"toolpin 0.3.0\",\"server\":{\"instructions_sha256\":null,\"name\":\"demo\",\"version\":\"1.0.0\"},\"tools\":{},\"version\":1}"
+    }
+  ],
+  "identity_match_cases": [
+    {
+      "id": "exact-identity-and-issuer-match",
+      "actual_identity": "release@example.com",
+      "actual_issuer": "https://accounts.google.com",
+      "cert_identity": "release@example.com",
+      "cert_oidc_issuer": "https://accounts.google.com",
+      "expected_ok": true
+    },
+    {
+      "id": "exact-identity-mismatch",
+      "actual_identity": "attacker@example.com",
+      "actual_issuer": "https://accounts.google.com",
+      "cert_identity": "release@example.com",
+      "cert_oidc_issuer": "https://accounts.google.com",
+      "expected_ok": false
+    },
+    {
+      "id": "issuer-mismatch",
+      "actual_identity": "release@example.com",
+      "actual_issuer": "https://evil-issuer.example",
+      "cert_identity": "release@example.com",
+      "cert_oidc_issuer": "https://accounts.google.com",
+      "expected_ok": false
+    },
+    {
+      "id": "regexp-github-workflow-match",
+      "actual_identity": "https://github.com/AktI-Tech/toolpin/.github/workflows/release.yml@refs/tags/v0.4.0",
+      "actual_issuer": "https://token.actions.githubusercontent.com",
+      "cert_identity_regexp": "^https://github\\.com/AktI-Tech/toolpin/\\.github/workflows/release\\.yml@refs/tags/v",
+      "cert_oidc_issuer": "https://token.actions.githubusercontent.com",
+      "expected_ok": true
+    },
+    {
+      "id": "regexp-github-workflow-mismatch",
+      "actual_identity": "https://github.com/other-org/toolpin/.github/workflows/release.yml@refs/tags/v0.4.0",
+      "actual_issuer": "https://token.actions.githubusercontent.com",
+      "cert_identity_regexp": "^https://github\\.com/AktI-Tech/toolpin/",
+      "cert_oidc_issuer": "https://token.actions.githubusercontent.com",
+      "expected_ok": false
+    },
+    {
+      "id": "fail-closed-when-no-identity-pinned",
+      "actual_identity": "release@example.com",
+      "actual_issuer": "https://accounts.google.com",
+      "expected_ok": false
+    }
+  ],
+  "url_sanitize_cases": [
+    {
+      "id": "strips-userinfo-query-fragment",
+      "input": "https://user:secret@mcp.example.com:8443/v1/mcp?api_key=tok123#frag",
+      "expected": "https://mcp.example.com:8443/v1/mcp"
+    },
+    {
+      "id": "normalizes-host-and-root-path",
+      "input": "HTTPS://MCP.EXAMPLE.COM",
+      "expected": "https://mcp.example.com/"
+    },
+    {
+      "id": "rejects-non-url",
+      "input": "not-a-url",
+      "expected": null
+    }
+  ],
+  "provenance_diff_cases": [
+    {
+      "id": "unsigned-legacy-lock-without-require",
+      "pinned": null,
+      "live": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.0.0",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": false,
+      "expected_rules": []
+    },
+    {
+      "id": "legacy-lock-with-require-provenance",
+      "pinned": null,
+      "live": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.0.0",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": true,
+      "expected_rules": [
+        "pin.provenance_missing"
+      ]
+    },
+    {
+      "id": "timestamp-only-change-is-not-drift",
+      "pinned": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.0.0",
+        "captured_at": "2026-12-20T00:00:00Z"
+      },
+      "live": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.0.0",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": true,
+      "expected_rules": []
+    },
+    {
+      "id": "package-version-changed",
+      "pinned": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.0.0",
+        "captured_at": "2026-12-20T00:00:00Z"
+      },
+      "live": {
+        "ecosystem": "pypi",
+        "runner": "uvx",
+        "package": "mcp-server",
+        "version": "1.1.0",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": false,
+      "expected_rules": [
+        "pin.provenance_changed"
+      ]
+    },
+    {
+      "id": "local-script-sha256-changed",
+      "pinned": {
+        "ecosystem": "local",
+        "runner": "python3",
+        "script_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "captured_at": "2026-12-20T00:00:00Z"
+      },
+      "live": {
+        "ecosystem": "local",
+        "runner": "python3",
+        "script_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": false,
+      "expected_rules": [
+        "pin.provenance_changed"
+      ]
+    },
+    {
+      "id": "http-upstream-url-changed",
+      "pinned": {
+        "ecosystem": "http",
+        "upstream_url": "https://mcp.example.com/v1",
+        "captured_at": "2026-12-20T00:00:00Z"
+      },
+      "live": {
+        "ecosystem": "http",
+        "upstream_url": "https://evil.example.com/v1",
+        "captured_at": "2026-12-23T00:00:00Z"
+      },
+      "require_provenance": false,
+      "expected_rules": [
+        "pin.provenance_changed"
+      ]
+    }
+  ]
+}

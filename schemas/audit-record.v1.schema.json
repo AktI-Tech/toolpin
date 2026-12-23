@@ -51,7 +51,8 @@
         "relay_rejected",
         "dropped_server_output",
         "proxy_error",
-        "http_request"
+        "http_request",
+        "lock_verification"
       ]
     },
     "owasp": {

@@ -79,6 +79,8 @@ Run `toolpin owasp` or see [docs/owasp-mapping.md](docs/owasp-mapping.md) for th
 | `toolpin verify [--json] [--sarif F] -- CMD...` | CI: exit 1 on drift, 2 on error |
 | `toolpin scan [--json] [--sarif F] [--peer-lock F] -- CMD...` | Static description/instructions screen |
 | `toolpin audit verify\|head LOG [--expect-head HASH]` | Check the hash chain / print the head hash; `--expect-head` also catches tail truncation |
+| `toolpin sign [--lock F] [--bundle F]` | Sigstore-sign `toolpin.lock` into a sidecar bundle (`pip install 'toolpin[signing]'`; see [docs/signing.md](docs/signing.md)) |
+| `toolpin verify-lock [--lock F] --cert-identity ID [--cert-oidc-issuer URL]` | Verify a lockfile's Sigstore sidecar signature (`run`/`http`/`verify` also accept `--require-signature` and `--require-provenance`) |
 | `toolpin owasp` | Print the OWASP mapping |
 
 `lock`, `approve`, `verify` and `scan` also accept `--from-json FILE` (a saved `tools/list`

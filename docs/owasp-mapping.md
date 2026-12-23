@@ -10,6 +10,11 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `pin.shadowed_tool` | MCP09 (Shadow MCP Servers), MCP03 (Tool Poisoning), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
 | `pin.server_identity_changed` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
 | `pin.server_identity_mismatch` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
+| `pin.signature_missing` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `pin.signature_invalid` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `pin.signature_identity_mismatch` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `pin.provenance_changed` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `pin.provenance_missing` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
 | `pin.new_resource` | MCP03 (Tool Poisoning), MCP10 (Context Injection & Over-Sharing), ASI04 (Agentic Supply Chain Vulnerabilities) |
 | `pin.changed_resource` | MCP03 (Tool Poisoning), MCP10 (Context Injection & Over-Sharing), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
 | `pin.changed_resource_template` | MCP03 (Tool Poisoning), MCP10 (Context Injection & Over-Sharing), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
@@ -92,6 +97,11 @@ the family.
 | `pin.shadowed_tool` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
 | `pin.server_identity_changed` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
 | `pin.server_identity_mismatch` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `pin.signature_missing` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.signature_invalid` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code, [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V10.3.2 | [CWE-347](https://cwe.mitre.org/data/definitions/347.html) Improper Verification of Cryptographic Signature |
+| `pin.signature_identity_mismatch` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code, [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity, [CWE-347](https://cwe.mitre.org/data/definitions/347.html) Improper Verification of Cryptographic Signature |
+| `pin.provenance_changed` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code, [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity, [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.provenance_missing` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code, [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity, [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
 | `policy.tool_denied` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
 | `policy.annotation_denied` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
 | `policy.arg_unknown` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
@@ -199,17 +209,3 @@ ASVS 4.0.3 requirements used:
 - V14.2.4: Verify that third party components come from pre-defined, trusted and continually maintained repositories.
 - V14.5.3: Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header uses a strict allow list of trusted domains and subdomains to match against and does not support the "null" origin.
 - V14.5.4: Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer token, are authenticated by the application.
-
-OpenCRE: https://www.opencre.org/
-ASVS: https://github.com/OWASP/ASVS/tree/v4.0.3_release
-CWE: https://cwe.mitre.org/
-
-Reference IDs and names were checked on 2026-12-23 against the OpenCRE REST API
-(https://www.opencre.org/rest/v1/), the official OWASP ASVS 4.0.3 text
-(OpenCRE's ASVS entries are ASVS 4.0.3) and the CWE list from https://cwe.mitre.org/.
-Screening findings are mapped to OpenCRE 012-625 (Indirect prompt injection) because the
-text comes from an MCP server (tool metadata, results, errors, server requests), not from
-the user's own prompt. ASVS 4.0.3 has no requirement about prompt injection; V5.2.2
-(sanitize unstructured data) is the closest control. `relay.timeout` and
-`relay.server_exited` report availability events and have no matching weakness entry, so
-their references are empty. `audit` and `proxy` are audit-event families, not findings.

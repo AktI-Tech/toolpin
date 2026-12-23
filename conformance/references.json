@@ -66,6 +66,7 @@
       "CWE-285": "Improper Authorization",
       "CWE-345": "Insufficient Verification of Data Authenticity",
       "CWE-346": "Origin Validation Error",
+      "CWE-347": "Improper Verification of Cryptographic Signature",
       "CWE-353": "Missing Support for Integrity Check",
       "CWE-359": "Exposure of Private Personal Information to an Unauthorized Actor",
       "CWE-400": "Uncontrolled Resource Consumption",
@@ -269,6 +270,71 @@
       ],
       "cwe": [
         "CWE-345"
+      ]
+    },
+    "pin.signature_missing": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.signature_invalid": {
+      "opencre": [
+        "307-507",
+        "426-842"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-347"
+      ]
+    },
+    "pin.signature_identity_mismatch": {
+      "opencre": [
+        "307-507",
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-345",
+        "CWE-347"
+      ]
+    },
+    "pin.provenance_changed": {
+      "opencre": [
+        "307-507",
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-345",
+        "CWE-829"
+      ]
+    },
+    "pin.provenance_missing": {
+      "opencre": [
+        "307-507",
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-345",
+        "CWE-353"
       ]
     },
     "policy.tool_denied": {

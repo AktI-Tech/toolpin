@@ -24,9 +24,16 @@ from toolpin.http_proxy import (
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_all
 from toolpin.policy import Policy, PolicyError
+from toolpin.provenance import compare_provenance, extract_provenance
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
 from toolpin.sarif import write_sarif
 from toolpin.screen import Screener, cross_server_refs, sensitive_params
+from toolpin.signing import (
+    SigningError,
+    SigningUnavailableError,
+    sign_lockfile,
+    verify_lockfile,
+)
 
 DEFAULT_LOCK = "toolpin.lock"
 
@@ -62,6 +69,79 @@ def _load_tools(args: argparse.Namespace, command: list[str]) -> tuple[dict, str
     return info, instructions, tools
 
 
+def _check_lock_supply_chain(
+    args: argparse.Namespace,
+    lock_path: str | None,
+    lock: dict | None,
+    *,
+    command: list[str] | None = None,
+    upstream_url: str | None = None,
+) -> tuple[bool, list[Finding]]:
+    """Check lockfile Sigstore signature and server package provenance.
+
+    Returns (blocked, findings). Always fails closed when --require-signature or
+    --require-provenance is set.
+    """
+    findings: list[Finding] = []
+    blocked = False
+    require_sig = bool(getattr(args, "require_signature", False))
+    require_prov = bool(getattr(args, "require_provenance", False))
+
+    if require_sig:
+        if not lock_path:
+            blocked = True
+            findings.append(
+                Finding(
+                    "pin.signature_missing",
+                    "high",
+                    "--require-signature given but no lockfile found",
+                    location="lock",
+                )
+            )
+        else:
+            vres = verify_lockfile(
+                lock_path,
+                getattr(args, "bundle", None),
+                cert_identity=getattr(args, "cert_identity", None),
+                cert_identity_regexp=getattr(args, "cert_identity_regexp", None),
+                cert_oidc_issuer=getattr(args, "cert_oidc_issuer", None),
+                staging=bool(getattr(args, "staging", False)),
+                offline=bool(getattr(args, "offline", False)),
+            )
+            if not vres.ok:
+                blocked = True
+                findings.extend(vres.findings)
+
+    if lock is not None and (command or upstream_url):
+        live_prov = extract_provenance(command, upstream_url=upstream_url)
+        pfs = compare_provenance(lock, live_prov, require_provenance=require_prov)
+        if pfs:
+            findings.extend(pfs)
+            if require_prov:
+                blocked = True
+    elif require_prov and lock is None:
+        blocked = True
+        findings.append(
+            Finding(
+                "pin.provenance_missing",
+                "high",
+                "--require-provenance given but no lockfile found",
+                location="lock",
+            )
+        )
+
+    if findings and getattr(args, "audit", None):
+        owasp_ids = sorted({o for f in findings for o in f.owasp})
+        audit.AuditLog(args.audit).log(
+            "lock_verification",
+            owasp=owasp_ids,
+            findings=[f.to_dict() for f in findings],
+            decision="deny" if blocked else "warn",
+        )
+
+    return blocked, findings
+
+
 def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     if not command:
         print("error: usage: toolpin run [options] -- <server command...>", file=sys.stderr)
@@ -75,11 +155,17 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     elif args.require_lock:
         print("error: --require-lock given but no lockfile found", file=sys.stderr)
         return 2
-    else:
+    elif not args.require_signature and not args.require_provenance:
         print(
             "[toolpin] no lockfile: tool pinning is OFF (run 'toolpin lock -- <server>')",
             file=sys.stderr,
         )
+    blocked, sc_findings = _check_lock_supply_chain(args, lock_path, lock, command=command)
+    for f in sc_findings:
+        prefix = "error" if blocked else "[toolpin] WARNING"
+        print(f"{prefix}: [{f.severity}] {f.rule}: {f.message}{_refs(f)}", file=sys.stderr)
+    if blocked:
+        return 2
     policy = Policy.load(args.policy)
     for w in policy.warnings:
         print(f"[toolpin] policy warning: {w}", file=sys.stderr)
@@ -115,11 +201,19 @@ def cmd_http(args: argparse.Namespace, _command: list[str]) -> int:
     elif args.require_lock:
         print("error: --require-lock given but no lockfile found", file=sys.stderr)
         return 2
-    else:
+    elif not args.require_signature and not args.require_provenance:
         print(
             "[toolpin] no lockfile: tool pinning is OFF (run 'toolpin lock -- <server>')",
             file=sys.stderr,
         )
+    blocked, sc_findings = _check_lock_supply_chain(
+        args, lock_path, lock, upstream_url=args.upstream
+    )
+    for f in sc_findings:
+        prefix = "error" if blocked else "[toolpin] WARNING"
+        print(f"{prefix}: [{f.severity}] {f.rule}: {f.message}{_refs(f)}", file=sys.stderr)
+    if blocked:
+        return 2
     policy = Policy.load(args.policy)
     for w in policy.warnings:
         print(f"[toolpin] policy warning: {w}", file=sys.stderr)
@@ -184,7 +278,17 @@ def _peer_tools(paths: list[str] | None) -> dict[str, str]:
 
 def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
     info, instructions, tools, catalog = _load_all(args, command)
-    lock = build_lock(info, instructions, tools, catalog)
+    prov = None
+    if not args.no_provenance and (
+        command or args.upstream_url or args.source_repo or args.attestation
+    ):
+        prov = extract_provenance(
+            command or None,
+            upstream_url=args.upstream_url,
+            source_repository=args.source_repo,
+            attestation=args.attestation,
+        )
+    lock = build_lock(info, instructions, tools, catalog, provenance=prov)
     write_lock(args.lock, lock)
     extra = ", ".join(f"{len(v)} {k}" for k, v in catalog.items())
     print(f"wrote {args.lock}: {len(tools)} tools pinned" + (f" ({extra})" if extra else ""))
@@ -211,9 +315,61 @@ def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
     new = approve(lock, tools, None if args.all else args.tool, catalog)
     if args.all:
         new["server"] = build_lock(info, instructions, [])["server"]
+        if not args.no_provenance and (
+            command or args.upstream_url or args.source_repo or args.attestation
+        ):
+            new["provenance"] = extract_provenance(
+                command or None,
+                upstream_url=args.upstream_url,
+                source_repository=args.source_repo,
+                attestation=args.attestation,
+            )
     write_lock(args.lock, new)
     print(f"updated {args.lock}")
     return 0
+
+
+def cmd_sign(args: argparse.Namespace, _command: list[str]) -> int:
+    try:
+        out_path = sign_lockfile(
+            args.lock,
+            args.bundle,
+            staging=args.staging,
+            identity_token=args.identity_token,
+        )
+    except (OSError, ValueError, SigningUnavailableError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except SigningError as exc:
+        print(f"signing failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"signed {args.lock} -> {out_path}")
+    return 0
+
+
+def cmd_verify_lock(args: argparse.Namespace, _command: list[str]) -> int:
+    res = verify_lockfile(
+        args.lock,
+        args.bundle,
+        cert_identity=args.cert_identity,
+        cert_identity_regexp=args.cert_identity_regexp,
+        cert_oidc_issuer=args.cert_oidc_issuer,
+        staging=args.staging,
+        offline=args.offline,
+    )
+    if args.sarif:
+        write_sarif(args.sarif, res.findings, args.lock, "verify-lock")
+    if args.json:
+        print(json.dumps(res.to_dict(), indent=2))
+    elif res.ok and res.verified:
+        print(
+            f"OK: {args.lock} signature verified (identity={res.verified.identity}, "
+            f"issuer={res.verified.issuer}, digest={res.verified.digest})"
+        )
+    else:
+        for f in res.findings:
+            print(f"FAIL [{f.severity}] {f.rule}: {f.message}  ({', '.join(f.owasp)}){_refs(f)}")
+    return 0 if res.ok else 1
 
 
 def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
@@ -225,18 +381,25 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
         return 2
     drift = compare(lock, tools, instructions, catalog)
     fs = drift.findings()
+    _blocked, sc_findings = _check_lock_supply_chain(
+        args,
+        args.lock,
+        lock,
+        command=command or None,
+        upstream_url=args.upstream_url,
+    )
+    fs.extend(sc_findings)
+    has_drift = drift.has_drift or bool(sc_findings)
     if args.sarif:
         write_sarif(args.sarif, fs, args.lock, "verify")
     if args.json:
-        print(
-            json.dumps({"drift": drift.has_drift, "findings": [f.to_dict() for f in fs]}, indent=2)
-        )
+        print(json.dumps({"drift": has_drift, "findings": [f.to_dict() for f in fs]}, indent=2))
     elif not fs:
         print(f"OK: {len(tools)} tools match {args.lock}")
     else:
         for f in fs:
             print(f"DRIFT [{f.severity}] {f.message}  ({', '.join(f.owasp)}){_refs(f)}")
-    return 1 if drift.has_drift else 0
+    return 1 if has_drift else 0
 
 
 def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
@@ -256,7 +419,7 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
                 Finding(
                     "pin.shadowed_tool",
                     "high",
-                    f"tool '{name}' has the same name as a tool on another server "
+                    f"tool {name!r} has the same name as a tool on another server "
                     f"({peers[name]}); possible tool shadowing",
                     location="description",
                     tool=name,
@@ -339,10 +502,76 @@ def build_parser() -> argparse.ArgumentParser:
             help="do not read or pin prompts and resources",
         )
 
+    def provenance_write_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--no-provenance",
+            action="store_true",
+            help="do not record server package provenance in the lockfile",
+        )
+        sp.add_argument(
+            "--upstream-url",
+            metavar="URL",
+            help="HTTP upstream URL to record as provenance (userinfo/query stripped)",
+        )
+        sp.add_argument(
+            "--source-repo",
+            metavar="URL",
+            help="optional source repository URL to record in provenance",
+        )
+        sp.add_argument(
+            "--attestation",
+            metavar="REF",
+            help="optional attestation reference (e.g. SLSA/PEP 740 URI or digest) in provenance",
+        )
+
+    def sig_verify_opts(sp: argparse.ArgumentParser, *, include_require: bool = True) -> None:
+        if include_require:
+            sp.add_argument(
+                "--require-signature",
+                action="store_true",
+                help="fail closed unless the lockfile has a valid Sigstore sidecar signature",
+            )
+            sp.add_argument(
+                "--require-provenance",
+                action="store_true",
+                help="fail closed if lockfile provenance is missing or does not match the server",
+            )
+        sp.add_argument(
+            "--bundle",
+            metavar="FILE",
+            help="Sigstore bundle sidecar path (default: <lock>.sigstore.json)",
+        )
+        sp.add_argument(
+            "--cert-identity",
+            metavar="ID",
+            help="expected Sigstore certificate SAN identity (email or workflow URI)",
+        )
+        sp.add_argument(
+            "--cert-identity-regexp",
+            metavar="REGEX",
+            help="regular expression the Sigstore certificate SAN identity must match",
+        )
+        sp.add_argument(
+            "--cert-oidc-issuer",
+            metavar="URL",
+            help="expected Fulcio OIDC issuer URL (e.g. https://token.actions.githubusercontent.com)",
+        )
+        sp.add_argument(
+            "--staging",
+            action="store_true",
+            help="use the Sigstore staging trust root instead of production",
+        )
+        sp.add_argument(
+            "--offline",
+            action="store_true",
+            help="verify Sigstore bundle offline using cached trusted root",
+        )
+
     r = sub.add_parser("run", help="proxy a stdio MCP server: toolpin run [opts] -- cmd ...")
     r.add_argument("--lock", help="lockfile (default: ./toolpin.lock if present)")
     r.add_argument("--no-lock", action="store_true", help="disable tool pinning")
     r.add_argument("--require-lock", action="store_true", help="refuse to start without a lockfile")
+    sig_verify_opts(r)
     r.add_argument("--policy", help="YAML policy file")
     r.add_argument("--audit", help="append hash-chained JSONL audit log here")
     r.add_argument(
@@ -467,6 +696,7 @@ def build_parser() -> argparse.ArgumentParser:
     hp.add_argument(
         "--require-lock", action="store_true", help="refuse to start without a lockfile"
     )
+    sig_verify_opts(hp)
     hp.add_argument("--policy", help="YAML policy file")
     hp.add_argument("--audit", help="append hash-chained JSONL audit log here")
     hp.add_argument(
@@ -493,16 +723,53 @@ def build_parser() -> argparse.ArgumentParser:
 
     lk = sub.add_parser("lock", help="pin the server's current tool definitions")
     server_opts(lk)
+    provenance_write_opts(lk)
     lk.set_defaults(func=cmd_lock)
 
     ap = sub.add_parser("approve", help="re-pin changed/new tools after review")
     server_opts(ap)
+    provenance_write_opts(ap)
     ap.add_argument("--tool", action="append", help="tool name to approve (repeatable)")
     ap.add_argument("--all", action="store_true", help="approve everything the server offers now")
     ap.set_defaults(func=cmd_approve)
 
+    sg = sub.add_parser("sign", help="Sigstore-sign toolpin.lock into a sidecar bundle")
+    sg.add_argument("--lock", default=DEFAULT_LOCK, help="lockfile path (default toolpin.lock)")
+    sg.add_argument(
+        "--bundle",
+        metavar="FILE",
+        help="output Sigstore bundle path (default: <lock>.sigstore.json)",
+    )
+    sg.add_argument(
+        "--staging",
+        action="store_true",
+        help="sign using the Sigstore staging instance instead of production",
+    )
+    sg.add_argument(
+        "--identity-token",
+        metavar="JWT",
+        help="explicit OIDC identity token (default: ambient CI credential or interactive OAuth)",
+    )
+    sg.set_defaults(func=cmd_sign)
+
+    vl = sub.add_parser(
+        "verify-lock",
+        help="verify a lockfile's Sigstore sidecar signature (offline or online)",
+    )
+    vl.add_argument("--lock", default=DEFAULT_LOCK, help="lockfile path (default toolpin.lock)")
+    sig_verify_opts(vl, include_require=False)
+    vl.add_argument("--json", action="store_true")
+    vl.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
+    vl.set_defaults(func=cmd_verify_lock)
+
     v = sub.add_parser("verify", help="CI check: exit 1 if tools drifted from the lockfile")
     server_opts(v)
+    sig_verify_opts(v)
+    v.add_argument(
+        "--upstream-url",
+        metavar="URL",
+        help="HTTP upstream URL to check against lockfile provenance",
+    )
     v.add_argument("--json", action="store_true")
     v.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
     v.set_defaults(func=cmd_verify)

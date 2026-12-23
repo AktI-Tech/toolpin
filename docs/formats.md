@@ -102,3 +102,20 @@ trying `<rule>@<location>`, `<family>@<location>`, `<rule>` and `<family>` in th
 `decision` and any `http.*` findings, never credential values. Language-neutral conformance
 vectors for Origin/Host/MCP header validation (including Base64 sentinel decoding), SSRF
 URL/IP checks and SSE framing live in `conformance/http-proxy.json`.
+
+## Signed lockfiles and server provenance (Stage 3)
+
+`toolpin.lock` remains `version: 1` and backward-compatible with unsigned lockfiles:
+
+- **Optional `provenance` section** (see `schemas/lockfile.v1.schema.json`): secret-free
+  server origin metadata (`ecosystem`, `runner`, `package`, `version`, local
+  `executable_sha256` / `script_sha256`, sanitized `upstream_url`, optional
+  `source_repository`, `attestation`, and `captured_at`).
+- **Sigstore sidecar bundle** (`toolpin.lock.sigstore.json` by default, or `--bundle FILE`):
+  standard Sigstore bundle JSON signing the UTF-8 canonical JSON bytes
+  (`toolpin.canonical.canonical_json`) of the parsed lockfile.
+- **Audit event `lock_verification`**: emitted to `--audit` when signature or provenance
+  checks produce findings on `run` or `http`.
+- **Conformance vectors**: `conformance/lockfile-signing.json` specifies canonical digest
+  binding, certificate identity/issuer matching, URL sanitization, and provenance diff rules
+  for the Rust port.

@@ -145,6 +145,100 @@
           }
         }
       }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Optional server package provenance metadata (secret-free; ecosystem, runner, package/version, local executable/script SHA-256, sanitized upstream URL, optional source repo and attestation).",
+      "additionalProperties": false,
+      "required": [
+        "ecosystem",
+        "captured_at"
+      ],
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "enum": [
+            "pypi",
+            "npm",
+            "local",
+            "http",
+            "unknown"
+          ]
+        },
+        "runner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "package": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executable": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executable_sha256": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "script": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "script_sha256": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "upstream_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attestation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "captured_at": {
+          "type": "string"
+        }
+      }
     }
   }
 }

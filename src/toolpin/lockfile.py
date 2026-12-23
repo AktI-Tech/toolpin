@@ -40,9 +40,11 @@ def build_lock(
     instructions: str | None,
     tools: list[dict],
     catalog: dict[str, list[dict]] | None = None,
+    provenance: dict[str, Any] | None = None,
 ) -> dict:
     """A lockfile (format v1). catalog may hold "prompts", "resources" and
-    "resourceTemplates" lists; each one given is pinned, absent ones are not."""
+    "resourceTemplates" lists; each one given is pinned, absent ones are not.
+    provenance, when given, records server package provenance (optional, v1-compatible)."""
     entries = {}
     for t in sorted(tools, key=lambda t: t.get("name", "")):
         entries[t["name"]] = {
@@ -50,7 +52,7 @@ def build_lock(
             "description": t.get("description", ""),
             "inputSchema_sha256": sha256_hex(t.get("inputSchema", {})),
         }
-    return {
+    out: dict[str, Any] = {
         "version": LOCK_VERSION,
         "generator": f"toolpin {__version__}",
         "server": {
@@ -61,6 +63,9 @@ def build_lock(
         "tools": entries,
         **{k: catalog_entries(k, v) for k, v in (catalog or {}).items() if k in CATALOG_KINDS},
     }
+    if provenance is not None:
+        out["provenance"] = provenance
+    return out
 
 
 def write_lock(path: str | Path, lock: dict) -> None:

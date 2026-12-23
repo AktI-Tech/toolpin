@@ -109,3 +109,21 @@ addressed:
   enabled.
 - **Resource exhaustion & SSE smuggling:** bounded request, JSON response and SSE stream/event
   sizes; malformed UTF-8, NUL bytes or invalid JSON-RPC in SSE abort fail-closed.
+
+## Lockfile signing, server provenance and release SBOM review (Stage 3)
+
+- **Fail-closed verification:** `toolpin verify-lock`, `toolpin run --require-signature`,
+  `toolpin http --require-signature` and `toolpin verify --require-signature` all fail closed
+  if the lockfile or sidecar bundle is missing, malformed, tampered with, signed by an
+  unexpected identity/issuer, lacks `--cert-identity` / `--cert-identity-regexp`, or if the
+  optional `toolpin[signing]` extra is not installed.
+- **Canonical digest binding:** Sigstore signs the deterministic UTF-8 canonical JSON of the
+  parsed lockfile; any change to a tool hash, catalog entry, server info or provenance breaks
+  verification.
+- **Secret-free provenance:** `toolpin.provenance` never inspects environment variables or
+  records arbitrary CLI flags, and strips URL userinfo, query strings and fragments before
+  writing `upstream_url` or `source_repository` to `toolpin.lock`.
+- **Pinned release SBOM workflow:** `.github/workflows/sbom.yml` pins every GitHub Action to
+  a verified 40-character commit SHA and produces a reproducible CycloneDX 1.5 JSON SBOM,
+  SHA-256 checksums, and GitHub build-provenance and SBOM attestations without altering PyPI
+  publish triggers.

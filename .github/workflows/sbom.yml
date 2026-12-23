@@ -1,0 +1,63 @@
+# Generate a deterministic CycloneDX 1.5 JSON SBOM, SHA-256 checksums, and
+# GitHub artifact build-provenance + SBOM attestations for each release.
+# Also runnable manually via workflow_dispatch.
+name: sbom
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # required for Sigstore/OIDC artifact attestations
+      attestations: write    # required for GitHub build-provenance and SBOM attestations
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build==1.2.2.post1 cyclonedx-bom==9.0.2
+          python -m build --outdir sbom-dist/
+      - name: Generate reproducible CycloneDX 1.5 JSON SBOM
+        run: |
+          python -m venv .sbom-venv
+          .sbom-venv/bin/python -m pip install --no-cache-dir sbom-dist/*.whl
+          cyclonedx-py environment .sbom-venv \
+            --of JSON --sv 1.5 --output-reproducible \
+            -o sbom-dist/toolpin.cdx.json
+          rm -rf .sbom-venv
+      - name: Generate SHA-256 checksums
+        run: |
+          cd sbom-dist
+          LC_ALL=C sha256sum *.whl *.tar.gz toolpin.cdx.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            sbom-dist/*.whl
+            sbom-dist/*.tar.gz
+            sbom-dist/SHA256SUMS.txt
+      - name: Attest CycloneDX SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: |
+            sbom-dist/*.whl
+            sbom-dist/*.tar.gz
+          sbom-path: sbom-dist/toolpin.cdx.json
+      - name: Upload SBOM and checksums artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-dist
+          path: sbom-dist/

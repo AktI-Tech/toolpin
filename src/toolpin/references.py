@@ -168,6 +168,7 @@ CWE: dict[str, str] = {
     "CWE-285": "Improper Authorization",
     "CWE-345": "Insufficient Verification of Data Authenticity",
     "CWE-346": "Origin Validation Error",
+    "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-353": "Missing Support for Integrity Check",
     "CWE-359": "Exposure of Private Personal Information to an Unauthorized Actor",
     "CWE-400": "Uncontrolled Resource Consumption",
@@ -217,6 +218,23 @@ REFERENCES: dict[str, Ref] = {
     "pin.shadowed_tool": _PIN_NEW,
     "pin.server_identity_changed": (("715-223",), ("V14.2.4",), ("CWE-345",)),
     "pin.server_identity_mismatch": (("715-223",), ("V14.2.4",), ("CWE-345",)),
+    "pin.signature_missing": (("307-507",), ("V10.3.2",), ("CWE-353",)),
+    "pin.signature_invalid": (("307-507", "426-842"), ("V10.3.2",), ("CWE-347",)),
+    "pin.signature_identity_mismatch": (
+        ("307-507", "715-223"),
+        ("V10.3.2", "V14.2.4"),
+        ("CWE-345", "CWE-347"),
+    ),
+    "pin.provenance_changed": (
+        ("307-507", "715-223"),
+        ("V10.3.2", "V14.2.4"),
+        ("CWE-345", "CWE-829"),
+    ),
+    "pin.provenance_missing": (
+        ("307-507", "715-223"),
+        ("V10.3.2", "V14.2.4"),
+        ("CWE-345", "CWE-353"),
+    ),
     # Least-privilege policy
     "policy.tool_denied": _LEAST_PRIVILEGE,
     "policy.annotation_denied": _LEAST_PRIVILEGE,

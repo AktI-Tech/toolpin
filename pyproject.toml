@@ -28,6 +28,8 @@ dependencies = ["PyYAML>=6.0"]
 [project.optional-dependencies]
 # Optional OpenTelemetry export (toolpin run --otel otlp). Off by default; never needed offline.
 otel = ["opentelemetry-sdk>=1.30", "opentelemetry-exporter-otlp-proto-http>=1.30"]
+# Optional Sigstore keyless signing and verification of toolpin.lock (toolpin sign / verify-lock).
+signing = ["sigstore>=4.0,<5"]
 dev = ["pytest>=8", "ruff>=0.6", "jsonschema>=4.23", "opentelemetry-sdk>=1.30"]
 
 [project.scripts]
