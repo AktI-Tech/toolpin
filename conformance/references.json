@@ -32,13 +32,23 @@
       "715-223": "Ensure trusted origin of third party resources",
       "814-322": "Whitelist data sources and sinks",
       "820-421": "Authenticate HTTP headers added by a trusted proxy or SSO device",
-      "843-475": "Prompt injection I/O handling"
+      "843-475": "Prompt injection I/O handling",
+      "340-375": "Use a dedicated secrets management solution",
+      "527-034": "Protect communication between application components",
+      "577-260": "Enforce integrity check for externally hosted assets (eg SRI)",
+      "636-854": "Encrypt all communications",
+      "774-888": "Do not store secrets in the code",
+      "857-718": "Protect against OS command injection attack"
     },
     "asvs": {
       "V4.1.3": "Verify that the principle of least privilege exists - users should only be able to access functions, data files, URLs, controllers, services, and other resources, for which they possess specific authorization. This implies protection against spoofing and elevation of privilege.",
       "V4.1.5": "Verify that access controls fail securely including when an exception occurs.",
+      "V2.10.4": "Verify passwords, integrations with databases and third-party systems, seeds and internal secrets, and API keys are managed securely and not included in the source code or stored within source code repositories. Such storage SHOULD resist offline attacks. The use of a secure software key store (L1), hardware TPM, or an HSM (L3) is recommended for password storage.",
       "V5.1.3": "Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, cookies, batch files, RSS feeds, etc) is validated using positive validation (allow lists).",
       "V5.1.4": "Verify that structured data is strongly typed and validated against a defined schema including allowed characters, length and pattern (e.g. credit card numbers, e-mail addresses, telephone numbers, or validating that two related fields are reasonable, such as checking that suburb and zip/postcode match).",
+      "V5.3.8": "Verify that the application protects against OS command injection and that operating system calls use parameterized OS queries or use contextual command line output encoding.",
+      "V6.4.1": "Verify that a secrets management solution such as a key vault is used to securely create, store, control access to and destroy secrets.",
+      "V9.2.2": "Verify that encrypted communications such as TLS is used for all inbound and outbound connections, including for management ports, monitoring, authentication, API, or web service calls, database, cloud, serverless, mainframe, external, and partner connections. The server must not fall back to insecure or unencrypted protocols.",
       "V5.2.2": "Verify that unstructured data is sanitized to enforce safety measures such as allowed characters and length.",
       "V5.2.6": "Verify that the application protects against SSRF attacks, by validating or sanitizing untrusted data or HTTP file metadata, such as filenames and URL input fields, and uses allow lists of protocols, domains, paths and ports.",
       "V7.1.1": "Verify that the application does not log credentials or payment details. Session tokens should only be stored in logs in an irreversible, hashed form.",
@@ -60,6 +70,13 @@
     "cwe": {
       "CWE-20": "Improper Input Validation",
       "CWE-22": "Improper Limitation of a Pathname to a Restricted Directory",
+      "CWE-78": "Improper Neutralization of Special Elements used in an OS Command",
+      "CWE-312": "Cleartext Storage of Sensitive Information",
+      "CWE-319": "Cleartext Transmission of Sensitive Information",
+      "CWE-426": "Untrusted Search Path",
+      "CWE-494": "Download of Code Without Integrity Check",
+      "CWE-732": "Incorrect Permission Assignment for Critical Resource",
+      "CWE-798": "Use of Hard-coded Credentials",
       "CWE-150": "Improper Neutralization of Escape, Meta, or Control Sequences",
       "CWE-200": "Exposure of Sensitive Information to an Unauthorized Actor",
       "CWE-201": "Insertion of Sensitive Information Into Sent Data",
@@ -727,6 +744,18 @@
         "CWE-1427"
       ]
     },
+    "screen.classifier_injection": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
     "redact.secret": {
       "opencre": [
         "227-045"
@@ -993,6 +1022,262 @@
         "CWE-20"
       ]
     },
+    "config": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "config.invalid_json": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "config.invalid_entry": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
+    "config.floating_launcher": {
+      "opencre": [
+        "715-223",
+        "577-260",
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829",
+        "CWE-494"
+      ]
+    },
+    "config.plaintext_secret": {
+      "opencre": [
+        "774-888",
+        "340-375",
+        "227-045"
+      ],
+      "asvs": [
+        "V2.10.4",
+        "V6.4.1"
+      ],
+      "cwe": [
+        "CWE-798",
+        "CWE-312"
+      ]
+    },
+    "config.cleartext_credentials": {
+      "opencre": [
+        "636-854",
+        "527-034"
+      ],
+      "asvs": [
+        "V9.2.2"
+      ],
+      "cwe": [
+        "CWE-319"
+      ]
+    },
+    "config.shell_wrapper": {
+      "opencre": [
+        "857-718"
+      ],
+      "asvs": [
+        "V5.3.8"
+      ],
+      "cwe": [
+        "CWE-78"
+      ]
+    },
+    "config.unsafe_command_path": {
+      "opencre": [
+        "368-633"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-732",
+        "CWE-426"
+      ]
+    },
+    "config.project_scoped": {
+      "opencre": [
+        "715-223",
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "config.schema_open": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V13.2.2",
+        "V5.1.4"
+      ],
+      "cwe": [
+        "CWE-20"
+      ]
+    },
+    "pin.server_entry_added": {
+      "opencre": [
+        "715-223"
+      ],
+      "asvs": [
+        "V10.3.2",
+        "V14.2.4"
+      ],
+      "cwe": [
+        "CWE-829"
+      ]
+    },
+    "pin.server_entry_changed": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.server_entry_removed": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.config_not_pinned": {
+      "opencre": [
+        "307-507"
+      ],
+      "asvs": [
+        "V10.3.2"
+      ],
+      "cwe": [
+        "CWE-353"
+      ]
+    },
+    "pin.annotation_weakened": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "probe": {
+      "opencre": [
+        "541-441",
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
+    "probe.rebound_host_accepted": {
+      "opencre": [
+        "541-441",
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
+    "probe.missing_host_accepted": {
+      "opencre": [
+        "541-441",
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
+    "probe.malformed_host_accepted": {
+      "opencre": [
+        "541-441",
+        "031-447"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
+    "probe.origin_equals_host_accepted": {
+      "opencre": [
+        "316-272",
+        "541-441"
+      ],
+      "asvs": [
+        "V14.5.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
+    "probe.skipped": {
+      "opencre": [
+        "541-441"
+      ],
+      "asvs": [
+        "V5.1.3"
+      ],
+      "cwe": [
+        "CWE-346"
+      ]
+    },
     "audit": {
       "opencre": [
         "148-420",
@@ -1012,18 +1297,6 @@
         "V7.1.3"
       ],
       "cwe": []
-    },
-    "screen.classifier_injection": {
-      "opencre": [
-        "012-625",
-        "843-475"
-      ],
-      "asvs": [
-        "V5.2.2"
-      ],
-      "cwe": [
-        "CWE-1427"
-      ]
     }
   }
 }

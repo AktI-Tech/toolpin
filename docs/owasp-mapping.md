@@ -64,6 +64,27 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `http.ssrf_blocked` | MCP05 (Command Injection & Execution), MCP07 (Insufficient Authentication & Authorization), ASI02 (Tool Misuse and Exploitation) |
 | `http.oversized` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures), LLM10 (Unbounded Consumption) |
 | `http.malformed_sse` | MCP08 (Lack of Audit and Telemetry), MCP06 (Prompt Injection via Contextual Payloads) |
+| `config` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
+| `config.invalid_json` | MCP09 (Shadow MCP Servers), MCP08 (Lack of Audit and Telemetry) |
+| `config.invalid_entry` | MCP09 (Shadow MCP Servers), MCP08 (Lack of Audit and Telemetry) |
+| `config.floating_launcher` | MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `config.plaintext_secret` | MCP01 (Token Mismanagement & Secret Exposure), LLM02 (Sensitive Information Disclosure) |
+| `config.cleartext_credentials` | MCP01 (Token Mismanagement & Secret Exposure), MCP07 (Insufficient Authentication & Authorization), LLM02 (Sensitive Information Disclosure) |
+| `config.shell_wrapper` | MCP05 (Command Injection & Execution), ASI05 (Unexpected Code Execution (RCE)) |
+| `config.unsafe_command_path` | MCP05 (Command Injection & Execution), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI05 (Unexpected Code Execution (RCE)) |
+| `config.project_scoped` | MCP09 (Shadow MCP Servers), ASI04 (Agentic Supply Chain Vulnerabilities) |
+| `config.schema_open` | MCP02 (Privilege Escalation via Scope Creep), MCP03 (Tool Poisoning), LLM06 (Excessive Agency) |
+| `pin.server_entry_added` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
+| `pin.server_entry_changed` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities), LLM03 (Supply Chain) |
+| `pin.server_entry_removed` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering) |
+| `pin.config_not_pinned` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering) |
+| `pin.annotation_weakened` | MCP02 (Privilege Escalation via Scope Creep), MCP03 (Tool Poisoning), ASI02 (Tool Misuse and Exploitation), LLM06 (Excessive Agency) |
+| `probe` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `probe.rebound_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `probe.missing_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `probe.malformed_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `probe.origin_equals_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `probe.skipped` | MCP07 (Insufficient Authentication & Authorization) |
 | `audit` | MCP08 (Lack of Audit and Telemetry) |
 | `proxy` | MCP08 (Lack of Audit and Telemetry) |
 
@@ -158,6 +179,27 @@ the family.
 | `http.ssrf_blocked` | [028-728](https://www.opencre.org/cre/028-728) SSRF protection, [657-084](https://www.opencre.org/cre/657-084) (SSRF) When depending on internal server input, use validation sanitization and whitelisting, [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V5.2.6, V12.6.1 | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
 | `http.oversized` | [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes | V12.1.1 | [CWE-770](https://cwe.mitre.org/data/definitions/770.html) Allocation of Resources Without Limits or Throttling |
 | `http.malformed_sse` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing | V13.2.2, V5.1.3 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `config` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `config.invalid_json` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `config.invalid_entry` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V5.1.4, V13.2.2 | [CWE-1286](https://cwe.mitre.org/data/definitions/1286.html) Improper Validation of Syntactic Correctness of Input |
+| `config.floating_launcher` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources, [577-260](https://www.opencre.org/cre/577-260) Enforce integrity check for externally hosted assets (eg SRI), [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere, [CWE-494](https://cwe.mitre.org/data/definitions/494.html) Download of Code Without Integrity Check |
+| `config.plaintext_secret` | [774-888](https://www.opencre.org/cre/774-888) Do not store secrets in the code, [340-375](https://www.opencre.org/cre/340-375) Use a dedicated secrets management solution, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V2.10.4, V6.4.1 | [CWE-798](https://cwe.mitre.org/data/definitions/798.html) Use of Hard-coded Credentials, [CWE-312](https://cwe.mitre.org/data/definitions/312.html) Cleartext Storage of Sensitive Information |
+| `config.cleartext_credentials` | [636-854](https://www.opencre.org/cre/636-854) Encrypt all communications, [527-034](https://www.opencre.org/cre/527-034) Protect communication between application components | V9.2.2 | [CWE-319](https://cwe.mitre.org/data/definitions/319.html) Cleartext Transmission of Sensitive Information |
+| `config.shell_wrapper` | [857-718](https://www.opencre.org/cre/857-718) Protect against OS command injection attack | V5.3.8 | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) Improper Neutralization of Special Elements used in an OS Command |
+| `config.unsafe_command_path` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege | V4.1.3 | [CWE-732](https://cwe.mitre.org/data/definitions/732.html) Incorrect Permission Assignment for Critical Resource, [CWE-426](https://cwe.mitre.org/data/definitions/426.html) Untrusted Search Path |
+| `config.project_scoped` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources, [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `config.schema_open` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing, [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data | V13.2.2, V5.1.4 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `pin.server_entry_added` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |
+| `pin.server_entry_changed` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.server_entry_removed` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.config_not_pinned` | [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code | V10.3.2 | [CWE-353](https://cwe.mitre.org/data/definitions/353.html) Missing Support for Integrity Check |
+| `pin.annotation_weakened` | [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege, [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization | V4.1.3 | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `probe` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `probe.rebound_host_accepted` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `probe.missing_host_accepted` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `probe.malformed_host_accepted` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `probe.origin_equals_host_accepted` | [316-272](https://www.opencre.org/cre/316-272) Whitelist CORS resources, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V14.5.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `probe.skipped` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
 | `audit` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3, V7.3.3 | - |
 | `proxy` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3 | - |
 
@@ -187,13 +229,23 @@ OpenCRE entries used:
 - [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks
 - [820-421](https://www.opencre.org/cre/820-421) Authenticate HTTP headers added by a trusted proxy or SSO device
 - [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling
+- [340-375](https://www.opencre.org/cre/340-375) Use a dedicated secrets management solution
+- [527-034](https://www.opencre.org/cre/527-034) Protect communication between application components
+- [577-260](https://www.opencre.org/cre/577-260) Enforce integrity check for externally hosted assets (eg SRI)
+- [636-854](https://www.opencre.org/cre/636-854) Encrypt all communications
+- [774-888](https://www.opencre.org/cre/774-888) Do not store secrets in the code
+- [857-718](https://www.opencre.org/cre/857-718) Protect against OS command injection attack
 
 ASVS 4.0.3 requirements used:
 
 - V4.1.3: Verify that the principle of least privilege exists - users should only be able to access functions, data files, URLs, controllers, services, and other resources, for which they possess specific authorization. This implies protection against spoofing and elevation of privilege.
 - V4.1.5: Verify that access controls fail securely including when an exception occurs.
+- V2.10.4: Verify passwords, integrations with databases and third-party systems, seeds and internal secrets, and API keys are managed securely and not included in the source code or stored within source code repositories. Such storage SHOULD resist offline attacks. The use of a secure software key store (L1), hardware TPM, or an HSM (L3) is recommended for password storage.
 - V5.1.3: Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, cookies, batch files, RSS feeds, etc) is validated using positive validation (allow lists).
 - V5.1.4: Verify that structured data is strongly typed and validated against a defined schema including allowed characters, length and pattern (e.g. credit card numbers, e-mail addresses, telephone numbers, or validating that two related fields are reasonable, such as checking that suburb and zip/postcode match).
+- V5.3.8: Verify that the application protects against OS command injection and that operating system calls use parameterized OS queries or use contextual command line output encoding.
+- V6.4.1: Verify that a secrets management solution such as a key vault is used to securely create, store, control access to and destroy secrets.
+- V9.2.2: Verify that encrypted communications such as TLS is used for all inbound and outbound connections, including for management ports, monitoring, authentication, API, or web service calls, database, cloud, serverless, mainframe, external, and partner connections. The server must not fall back to insecure or unencrypted protocols.
 - V5.2.2: Verify that unstructured data is sanitized to enforce safety measures such as allowed characters and length.
 - V5.2.6: Verify that the application protects against SSRF attacks, by validating or sanitizing untrusted data or HTTP file metadata, such as filenames and URL input fields, and uses allow lists of protocols, domains, paths and ports.
 - V7.1.1: Verify that the application does not log credentials or payment details. Session tokens should only be stored in logs in an irreversible, hashed form.

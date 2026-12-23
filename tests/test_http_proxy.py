@@ -697,3 +697,57 @@ def test_cli_http_parser_and_errors(capsys):
 
     # Refusing private upstream by default returns exit code 2
     rc = main(["http", "--no-lock", "--upstream", "http://169.254.169.254/mcp"])
+
+
+# ------------------------------------------- Stage 4: version-independent SSRF tables
+SSRF_312_BLOCKED = [
+    "2002:0808:0808::1",  # 6to4, even with a public embedded IPv4
+    "2002:7f00:1::1",
+    "3fff::1",  # documentation (RFC 9637)
+    "3fff:fff::1",
+    "64:ff9b:1::1",  # NAT64 local-use (RFC 8215)
+    "2001::1",  # Teredo
+    "2001:10::1",
+    "::ffff:127.0.0.1",  # IPv4-mapped loopback
+    "::ffff:192.168.1.1",
+    "::ffff:169.254.169.254",
+]
+SSRF_312_ALLOWED = [
+    "2001:20::1",  # ORCHIDv2: global in Python 3.12+
+    "2001:30::1",  # Drone Remote ID protocol
+    "2001:1::1",
+    "2001:3::1",
+    "2001:4:112::1",
+    "::ffff:8.8.8.8",  # IPv4-mapped public
+    "64:ff9b::808:808",  # well-known NAT64 prefix with public embedded IPv4
+    "2606:4700::1111",
+    "8.8.8.8",
+]
+
+
+def test_ssrf_tables_match_python_312_semantics():
+    for ip in SSRF_312_BLOCKED:
+        assert validate_ip(ip) is not None, ip
+    for ip in SSRF_312_ALLOWED:
+        assert validate_ip(ip) is None, (ip, validate_ip(ip))
+
+
+def test_ssrf_checks_do_not_use_ipaddress_is_global():
+    import inspect
+
+    from toolpin import http_proxy
+
+    src = inspect.getsource(http_proxy._ip_block_reason)
+    code = "\n".join(line for line in src.splitlines() if not line.strip().startswith("#"))
+    assert ".is_global" not in code
+
+
+def test_conformance_probe_cases_match_probe_checks():
+    from toolpin.probe import CHECKS
+
+    by_check = dict(CHECKS)
+    cases = CONFORMANCE["probe_cases"]
+    assert [c["check"] for c in cases] == [c for c, _ in CHECKS]
+    for c in cases:
+        assert c["expect_rejected"] is True
+        assert c["rule_if_accepted"] == by_check[c["check"]]

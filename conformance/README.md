@@ -20,6 +20,8 @@ breaks existing vectors bumps the version. The JSON Schema for relay vectors is
 | `canonical.json` | canonical JSON text and SHA-256 (see [docs/formats.md](../docs/formats.md)) |
 | `fuzz-seeds.json` | seed messages for the relay mutation fuzzer (`$SECRET` and `$INJECTION` placeholders) |
 | `references.json` | OpenCRE, OWASP ASVS 4.0.3 and CWE references for each rule key (schema: `schemas/conformance-references.v1.schema.json`) |
+| `client-config.json` | Stage 4 client-config scanner: parsing, server-entry fingerprints, static checks, pin comparison (schema of output: `schemas/client-config-scan.v1.schema.json`) |
+| `pinning.json` | Stage 4 per-tool pinning: key-order invariance, sibling-only changes, instructions and annotation flips |
 
 ## Relay vectors
 

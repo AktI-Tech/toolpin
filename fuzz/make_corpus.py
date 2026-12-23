@@ -83,6 +83,19 @@ def seed_payloads() -> dict[str, list[bytes]]:
             b'{"format":"wrong","threshold":1.5}',
             b"not json at all",
         ],
+        "client-config": [
+            b'{"mcpServers": {"a": {"command": "npx", "args": ["-y", "pkg@latest"],'
+            b' "env": {"API_KEY": "x"}}}}',
+            b'{"servers": {"b": {"type": "http", "url": "http://mcp.example.com/mcp",'
+            b' "headers": {"Authorization": "Bearer abc"}}}}',
+            b'{ // jsonc\n "mcpServers": {"c": {"command": "bash", "args": ["-c", "id"],},},}',
+            b'{"projects": {"/home/u/p": {"mcpServers": {"d": {"command": "uvx",'
+            b' "args": ["srv"]}}}}}',
+            b'{"mcpServers": {"e": {"command": "docker", "args": ["run", "img:latest"]}}}',
+            b'{"mcpServers": [1, 2]}',
+            b'{"tools": [{"name": "t", "inputSchema": {"type": "object"}}]}',
+            b"not json",
+        ],
         "http-sse": [
             b'event: message\nid: 1\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n',
             b": keepalive\r\ndata: {not json}\r\n\r\n",

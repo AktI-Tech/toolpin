@@ -21,6 +21,15 @@ KIND_LABEL = {
 }
 
 
+def _redact_description(desc: Any) -> Any:
+    """Secret-redacted copy of a stored description (the hash is computed separately)."""
+    if not isinstance(desc, str):
+        return desc
+    from toolpin.snapshot import _redact_str
+
+    return _redact_str(desc)
+
+
 def catalog_entries(kind: str, items: list[dict]) -> dict:
     key = CATALOG_ID[kind]
     out = {}
@@ -41,17 +50,24 @@ def build_lock(
     tools: list[dict],
     catalog: dict[str, list[dict]] | None = None,
     provenance: dict[str, Any] | None = None,
+    snapshots: bool = True,
 ) -> dict:
     """A lockfile (format v1). catalog may hold "prompts", "resources" and
     "resourceTemplates" lists; each one given is pinned, absent ones are not.
-    provenance, when given, records server package provenance (optional, v1-compatible)."""
+    provenance, when given, records server package provenance (optional, v1-compatible).
+    snapshots (default on) stores a redacted "definition" copy per tool; it is not part of
+    any hash, and snapshots=False reproduces pre-Stage 4 lockfiles exactly."""
+    from toolpin.snapshot import definition_snapshot
+
     entries = {}
     for t in sorted(tools, key=lambda t: t.get("name", "")):
         entries[t["name"]] = {
             "hash": tool_fingerprint(t),
-            "description": t.get("description", ""),
+            "description": _redact_description(t.get("description", "")),
             "inputSchema_sha256": sha256_hex(t.get("inputSchema", {})),
         }
+        if snapshots:
+            entries[t["name"]]["definition"] = definition_snapshot(t)
     out: dict[str, Any] = {
         "version": LOCK_VERSION,
         "generator": f"toolpin {__version__}",
@@ -202,10 +218,11 @@ def approve(
     tools: list[dict],
     names: list[str] | None,
     catalog: dict[str, list[dict]] | None = None,
+    snapshots: bool = True,
 ) -> dict:
     """Return a new lock with the named tools, prompts or resources (or all if names is None)
     re-pinned. With names=None, catalog kinds given are pinned from scratch."""
-    fresh = build_lock(None, None, tools)["tools"]
+    fresh = build_lock(None, None, tools, snapshots=snapshots)["tools"]
     out = json.loads(json.dumps(lock))
     for name, entry in fresh.items():
         if names is None or name in names:
@@ -222,4 +239,8 @@ def approve(
             for ident, entry in entries.items():
                 if ident in names:
                     out[kind][ident] = entry
+    if not snapshots:
+        for entry in out.get("tools", {}).values():
+            if isinstance(entry, dict):
+                entry.pop("definition", None)
     return out

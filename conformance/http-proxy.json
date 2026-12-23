@@ -336,6 +336,120 @@
       "ip": "127.0.0.1",
       "allow_private": true,
       "blocked": false
+    },
+    {
+      "id": "6to4-public-embedded",
+      "ip": "2002:0808:0808::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "6to4-loopback-embedded",
+      "ip": "2002:7f00:1::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "6to4-private-embedded",
+      "ip": "2002:c0a8:1::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "documentation-3fff",
+      "ip": "3fff::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "documentation-3fff-end",
+      "ip": "3fff:fff:ffff::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "nat64-local-use",
+      "ip": "64:ff9b:1::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "nat64-well-known-public-embedded",
+      "ip": "64:ff9b::808:808",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "orchidv2-2001-20-global-in-3.12",
+      "ip": "2001:20::1",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "drone-remote-id-2001-30-global-in-3.12",
+      "ip": "2001:30::1",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "teredo-2001-0",
+      "ip": "2001::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "protocol-assignment-2001-1-1-global",
+      "ip": "2001:1::1",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "amt-2001-3-global",
+      "ip": "2001:3::1",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "as112-2001-4-112-global",
+      "ip": "2001:4:112::1",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "deprecated-orchid-2001-10",
+      "ip": "2001:10::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "benchmarking-2001-2",
+      "ip": "2001:2::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "ipv4-mapped-loopback-v2",
+      "ip": "::ffff:127.0.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "ipv4-mapped-private",
+      "ip": "::ffff:10.0.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "ipv4-mapped-public",
+      "ip": "::ffff:8.8.8.8",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "public-v6-control",
+      "ip": "2606:4700::1111",
+      "allow_private": false,
+      "blocked": false
     }
   ],
   "ssrf_url_cases": [
@@ -381,5 +495,63 @@
       "allow_private": true,
       "blocked": false
     }
-  ]
+  ],
+  "probe_cases": [
+    {
+      "id": "rebound-host-no-origin",
+      "check": "rebound_host_no_origin",
+      "request_headers": [
+        "Host: rebind.invalid"
+      ],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.rebound_host_accepted"
+    },
+    {
+      "id": "rebound-host-loopback-origin",
+      "check": "rebound_host_loopback_origin",
+      "request_headers": [
+        "Host: rebind.invalid",
+        "Origin: http://127.0.0.1:<port>"
+      ],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.rebound_host_accepted"
+    },
+    {
+      "id": "missing-host",
+      "check": "missing_host",
+      "request_headers": [],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.missing_host_accepted"
+    },
+    {
+      "id": "malformed-host",
+      "check": "malformed_host",
+      "request_headers": [
+        "Host: bad host:99999"
+      ],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.malformed_host_accepted"
+    },
+    {
+      "id": "duplicate-host",
+      "check": "duplicate_host",
+      "request_headers": [
+        "Host: 127.0.0.1:<port>",
+        "Host: rebind.invalid"
+      ],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.malformed_host_accepted"
+    },
+    {
+      "id": "origin-equals-rebound-host",
+      "check": "origin_equals_rebound_host",
+      "request_headers": [
+        "Host: rebind.invalid",
+        "Origin: http://rebind.invalid"
+      ],
+      "expect_rejected": true,
+      "rule_if_accepted": "probe.origin_equals_host_accepted"
+    }
+  ],
+  "probe_note": "Opt-in live probes (toolpin scan --probe-http / toolpin probe). Each request is an empty HTTP/1.1 POST with exactly the listed headers and no credentials. A 2xx response means the check failed (finding rule_if_accepted); any non-2xx response or a closed connection passes. Loopback targets only unless --allow-private-probe."
 }

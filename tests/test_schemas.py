@@ -135,3 +135,20 @@ def test_sarif_matches_profile():
 def test_conformance_vectors_match_schema():
     for p in sorted((ROOT / "conformance" / "relay").glob("*.json")):
         check("conformance-relay.v1.schema.json", json.loads(p.read_text()))
+
+
+def test_stage4_lockfile_fields_match_schema(tmp_path):
+    from toolpin.lockfile import build_lock
+    from toolpin.scanner import build_client_config_pins, load_config
+
+    tools = [{"name": "t", "description": "d", "inputSchema": {"type": "object"}}]
+    lock = build_lock({"name": "s"}, None, tools)
+    cfg = tmp_path / ".mcp.json"
+    cfg.write_text(json.dumps({"mcpServers": {"a": {"command": "npx", "args": ["x@1.0.0"]}}}))
+    lock["client_config"] = build_client_config_pins([load_config(cfg)])
+    check("lockfile.v1.schema.json", lock)
+    old = build_lock({"name": "s"}, None, tools, snapshots=False)
+    check("lockfile.v1.schema.json", old)
+    bad = json.loads(json.dumps(lock))
+    bad["tools"]["t"]["definition"]["unexpected"] = 1
+    assert list(validator("lockfile.v1.schema.json").iter_errors(bad))

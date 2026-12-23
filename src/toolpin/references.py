@@ -60,6 +60,13 @@ OPENCRE: dict[str, str] = {
     "814-322": "Whitelist data sources and sinks",
     "820-421": "Authenticate HTTP headers added by a trusted proxy or SSO device",
     "843-475": "Prompt injection I/O handling",
+    # Added in Stage 4 (client-config scanner), names checked against the OpenCRE API.
+    "340-375": "Use a dedicated secrets management solution",
+    "527-034": "Protect communication between application components",
+    "577-260": "Enforce integrity check for externally hosted assets (eg SRI)",
+    "636-854": "Encrypt all communications",
+    "774-888": "Do not store secrets in the code",
+    "857-718": "Protect against OS command injection attack",
 }
 
 ASVS: dict[str, str] = {
@@ -70,6 +77,13 @@ ASVS: dict[str, str] = {
         "and elevation of privilege."
     ),
     "V4.1.5": "Verify that access controls fail securely including when an exception occurs.",
+    "V2.10.4": (
+        "Verify passwords, integrations with databases and third-party systems, seeds and "
+        "internal secrets, and API keys are managed securely and not included in the source code "
+        "or stored within source code repositories. Such storage SHOULD resist offline attacks. "
+        "The use of a secure software key store (L1), hardware TPM, or an HSM (L3) is "
+        "recommended for password storage."
+    ),
     "V5.1.3": (
         "Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, "
         "cookies, batch files, RSS feeds, etc) is validated using positive validation (allow "
@@ -80,6 +94,21 @@ ASVS: dict[str, str] = {
         "including allowed characters, length and pattern (e.g. credit card numbers, e-mail "
         "addresses, telephone numbers, or validating that two related fields are reasonable, "
         "such as checking that suburb and zip/postcode match)."
+    ),
+    "V5.3.8": (
+        "Verify that the application protects against OS command injection and that operating "
+        "system calls use parameterized OS queries or use contextual command line output "
+        "encoding."
+    ),
+    "V6.4.1": (
+        "Verify that a secrets management solution such as a key vault is used to securely "
+        "create, store, control access to and destroy secrets."
+    ),
+    "V9.2.2": (
+        "Verify that encrypted communications such as TLS is used for all inbound and outbound "
+        "connections, including for management ports, monitoring, authentication, API, or web "
+        "service calls, database, cloud, serverless, mainframe, external, and partner "
+        "connections. The server must not fall back to insecure or unencrypted protocols."
     ),
     "V5.2.2": (
         "Verify that unstructured data is sanitized to enforce safety measures such as allowed "
@@ -162,6 +191,13 @@ ASVS: dict[str, str] = {
 CWE: dict[str, str] = {
     "CWE-20": "Improper Input Validation",
     "CWE-22": "Improper Limitation of a Pathname to a Restricted Directory",
+    "CWE-78": "Improper Neutralization of Special Elements used in an OS Command",
+    "CWE-312": "Cleartext Storage of Sensitive Information",
+    "CWE-319": "Cleartext Transmission of Sensitive Information",
+    "CWE-426": "Untrusted Search Path",
+    "CWE-494": "Download of Code Without Integrity Check",
+    "CWE-732": "Incorrect Permission Assignment for Critical Resource",
+    "CWE-798": "Use of Hard-coded Credentials",
     "CWE-150": "Improper Neutralization of Escape, Meta, or Control Sequences",
     "CWE-200": "Exposure of Sensitive Information to an Unauthorized Actor",
     "CWE-201": "Insertion of Sensitive Information Into Sent Data",
@@ -307,6 +343,36 @@ REFERENCES: dict[str, Ref] = {
     "http.ssrf_blocked": (("028-728", "657-084", "814-322"), ("V5.2.6", "V12.6.1"), ("CWE-918",)),
     "http.oversized": (("660-052",), ("V12.1.1",), ("CWE-770",)),
     "http.malformed_sse": (("146-706",), ("V13.2.2", "V5.1.3"), ("CWE-20",)),
+    # Stage 4: static MCP client-config scanner, server-entry pins, live Host/Origin probes
+    "config": _PIN_NEW,
+    "config.invalid_json": _MALFORMED,
+    "config.invalid_entry": _MALFORMED,
+    "config.floating_launcher": (
+        ("715-223", "577-260", "307-507"),
+        ("V10.3.2", "V14.2.4"),
+        ("CWE-829", "CWE-494"),
+    ),
+    "config.plaintext_secret": (
+        ("774-888", "340-375", "227-045"),
+        ("V2.10.4", "V6.4.1"),
+        ("CWE-798", "CWE-312"),
+    ),
+    "config.cleartext_credentials": (("636-854", "527-034"), ("V9.2.2",), ("CWE-319",)),
+    "config.shell_wrapper": (("857-718",), ("V5.3.8",), ("CWE-78",)),
+    "config.unsafe_command_path": (("368-633",), ("V4.1.3",), ("CWE-732", "CWE-426")),
+    "config.project_scoped": (("715-223", "307-507"), ("V10.3.2",), ("CWE-829",)),
+    "config.schema_open": (("146-706", "653-242"), ("V13.2.2", "V5.1.4"), ("CWE-20",)),
+    "pin.server_entry_added": _PIN_NEW,
+    "pin.server_entry_changed": _PIN_CHANGED,
+    "pin.server_entry_removed": (("307-507",), ("V10.3.2",), ("CWE-353",)),
+    "pin.config_not_pinned": (("307-507",), ("V10.3.2",), ("CWE-353",)),
+    "pin.annotation_weakened": _LEAST_PRIVILEGE,
+    "probe": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
+    "probe.rebound_host_accepted": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
+    "probe.missing_host_accepted": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
+    "probe.malformed_host_accepted": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
+    "probe.origin_equals_host_accepted": (("316-272", "541-441"), ("V14.5.3",), ("CWE-346",)),
+    "probe.skipped": (("541-441",), ("V5.1.3",), ("CWE-346",)),
     # Audit trail
     "audit": (("148-420", "184-284"), ("V7.1.3", "V7.3.3"), ()),
     "proxy": (("184-284",), ("V7.1.3",), ()),

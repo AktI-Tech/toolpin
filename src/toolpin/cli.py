@@ -28,6 +28,8 @@ from toolpin.policy import Policy, PolicyError
 from toolpin.provenance import compare_provenance, extract_provenance
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
 from toolpin.sarif import write_sarif
+from toolpin.scancli import cmd_scan_configs, is_config_scan
+from toolpin.scanner import schema_hygiene
 from toolpin.screen import Screener, cross_server_refs, sensitive_params
 from toolpin.signing import (
     SigningError,
@@ -35,6 +37,7 @@ from toolpin.signing import (
     sign_lockfile,
     verify_lockfile,
 )
+from toolpin.snapshot import detail_findings, drift_details, format_details
 
 DEFAULT_LOCK = "toolpin.lock"
 
@@ -300,7 +303,9 @@ def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
             source_repository=args.source_repo,
             attestation=args.attestation,
         )
-    lock = build_lock(info, instructions, tools, catalog, provenance=prov)
+    lock = build_lock(
+        info, instructions, tools, catalog, provenance=prov, snapshots=not args.no_snapshots
+    )
     write_lock(args.lock, lock)
     extra = ", ".join(f"{len(v)} {k}" for k, v in catalog.items())
     print(f"wrote {args.lock}: {len(tools)} tools pinned" + (f" ({extra})" if extra else ""))
@@ -324,7 +329,16 @@ def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
     if not args.all and not args.tool:
         print("error: pass --tool NAME (repeatable) or --all", file=sys.stderr)
         return 2
-    new = approve(lock, tools, None if args.all else args.tool, catalog)
+    drift = compare(lock, tools)
+    details = drift_details(lock, tools, drift.changed)
+    lines = format_details({k: v for k, v in details.items() if args.all or k in (args.tool or [])})
+    if lines:
+        print("changes being approved (old -> new, redacted):", file=sys.stderr)
+        for line in lines:
+            print(line, file=sys.stderr)
+    new = approve(
+        lock, tools, None if args.all else args.tool, catalog, snapshots=not args.no_snapshots
+    )
     if args.all:
         new["server"] = build_lock(info, instructions, [])["server"]
         if not args.no_provenance and (
@@ -393,6 +407,10 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
         return 2
     drift = compare(lock, tools, instructions, catalog)
     fs = drift.findings()
+    details = drift_details(lock, tools, drift.changed)
+    fs.extend(detail_findings(details))
+    if getattr(args, "check_schemas", False):
+        fs.extend(schema_hygiene(tools, "description"))
     _blocked, sc_findings = _check_lock_supply_chain(
         args,
         args.lock,
@@ -405,16 +423,91 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
     if args.sarif:
         write_sarif(args.sarif, fs, args.lock, "verify")
     if args.json:
-        print(json.dumps({"drift": has_drift, "findings": [f.to_dict() for f in fs]}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "drift": has_drift,
+                    "findings": [f.to_dict() for f in fs],
+                    "changes": details,
+                },
+                indent=2,
+            )
+        )
     elif not fs:
         print(f"OK: {len(tools)} tools match {args.lock}")
     else:
         for f in fs:
             print(f"DRIFT [{f.severity}] {f.message}  ({', '.join(f.owasp)}){_refs(f)}")
+        for line in format_details(details):
+            print(line)
     return 1 if has_drift else 0
 
 
+def cmd_diff(args: argparse.Namespace, command: list[str]) -> int:
+    """Show drift and field-level old-vs-new definition diffs against the lockfile."""
+    try:
+        lock = read_lock(args.lock)
+        _info, instructions, tools, catalog = _load_all(args, command)
+    except (OSError, ValueError, MCPError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    drift = compare(lock, tools, instructions, catalog)
+    details = drift_details(lock, tools, drift.changed)
+    fs = drift.findings() + detail_findings(details)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "drift": drift.has_drift,
+                    "new": drift.new,
+                    "changed": drift.changed,
+                    "removed": drift.removed,
+                    "instructions_changed": drift.instructions_changed,
+                    "findings": [f.to_dict() for f in fs],
+                    "changes": details,
+                },
+                indent=2,
+            )
+        )
+    else:
+        for n in drift.new:
+            print(f"new tool: {n}")
+        for n in drift.removed:
+            print(f"removed tool: {n}")
+        if drift.instructions_changed:
+            print("server instructions changed")
+        for n in drift.changed:
+            print(f"changed tool: {n}")
+        for line in format_details(details):
+            print(line)
+        if not drift.has_drift:
+            print(f"OK: {len(tools)} tools match {args.lock}")
+    return 1 if drift.has_drift else 0
+
+
 def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
+    if not is_config_scan(args) and (
+        getattr(args, "probe_http", False)
+        or getattr(args, "pin", None)
+        or getattr(args, "check_lock", None)
+    ):
+        print(
+            "error: --probe-http, --pin and --check-lock need a client config: pass --config, "
+            "--dir or --discover",
+            file=sys.stderr,
+        )
+        return 2
+    if is_config_scan(args):
+        if command or args.from_json:
+            print(
+                "error: --config/--dir/--discover scan client configs; do not combine with a "
+                "server command or --from-json (use --tools-json for schema checks)",
+                file=sys.stderr,
+            )
+            return 2
+        return cmd_scan_configs(args, _refs)
+    if getattr(args, "format", None) == "sarif":
+        args.sarif = args.sarif or "/dev/stdout"
     clf = build_classifier(
         args.classifier or "off",
         args.classifier_model,
@@ -479,6 +572,15 @@ def _refs(f: Finding) -> str:
     ids = [*r.get("cwe", []), *(f"ASVS {references.ASVS_VERSION} {a}" for a in r.get("asvs", []))]
     ids += [f"OpenCRE {c}" for c in r.get("opencre", [])]
     return f" [{', '.join(ids)}]" if ids else ""
+
+
+def cmd_probe(args: argparse.Namespace, command: list[str]) -> int:
+    """Opt-in live Host/Origin probe of HTTP servers in client configs."""
+    if not is_config_scan(args):
+        print("error: pass --config FILE, --dir DIR or --discover", file=sys.stderr)
+        return 2
+    args.probe_http = True
+    return cmd_scan_configs(args, _refs)
 
 
 def cmd_owasp(_args: argparse.Namespace, _command: list[str]) -> int:
@@ -764,6 +866,11 @@ def build_parser() -> argparse.ArgumentParser:
     lk = sub.add_parser("lock", help="pin the server's current tool definitions")
     server_opts(lk)
     provenance_write_opts(lk)
+    lk.add_argument(
+        "--no-snapshots",
+        action="store_true",
+        help="do not store redacted approved-definition snapshots (minimal pre-Stage 4 lockfile)",
+    )
     lk.set_defaults(func=cmd_lock)
 
     ap = sub.add_parser("approve", help="re-pin changed/new tools after review")
@@ -771,7 +878,19 @@ def build_parser() -> argparse.ArgumentParser:
     provenance_write_opts(ap)
     ap.add_argument("--tool", action="append", help="tool name to approve (repeatable)")
     ap.add_argument("--all", action="store_true", help="approve everything the server offers now")
+    ap.add_argument(
+        "--no-snapshots",
+        action="store_true",
+        help="do not store redacted definition snapshots (also drops stored snapshots)",
+    )
     ap.set_defaults(func=cmd_approve)
+
+    df = sub.add_parser(
+        "diff", help="show drift and field-level old-vs-new definition diffs against the lockfile"
+    )
+    server_opts(df)
+    df.add_argument("--json", action="store_true")
+    df.set_defaults(func=cmd_diff)
 
     sg = sub.add_parser("sign", help="Sigstore-sign toolpin.lock into a sidecar bundle")
     sg.add_argument("--lock", default=DEFAULT_LOCK, help="lockfile path (default toolpin.lock)")
@@ -812,15 +931,94 @@ def build_parser() -> argparse.ArgumentParser:
     )
     v.add_argument("--json", action="store_true")
     v.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
+    v.add_argument(
+        "--check-schemas",
+        action="store_true",
+        help="also report (low) tool input schemas without additionalProperties: false",
+    )
     v.set_defaults(func=cmd_verify)
 
-    sc = sub.add_parser("scan", help="screen tool descriptions for injection (static)")
+    def config_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--config",
+            action="append",
+            metavar="FILE",
+            help="MCP client config file to scan (repeatable); switches scan to config mode",
+        )
+        sp.add_argument(
+            "--dir",
+            action="append",
+            metavar="DIR",
+            help="scan known MCP config files inside DIR (repeatable)",
+        )
+        sp.add_argument(
+            "--discover",
+            action="store_true",
+            help="also scan known user-scoped config locations and project configs in --dir/cwd",
+        )
+        sp.add_argument("--pin", metavar="LOCK", help="pin server-entry fingerprints into LOCK")
+        sp.add_argument(
+            "--check-lock",
+            metavar="LOCK",
+            help="compare server entries with the pins in LOCK (added/changed/removed)",
+        )
+        sp.add_argument(
+            "--tools-json",
+            metavar="FILE",
+            help="also check tool inputSchema hygiene (additionalProperties) from a tools list",
+        )
+        sp.add_argument(
+            "--format",
+            choices=["text", "json", "sarif"],
+            default=None,
+            help="output format (default text; --json is the same as --format json)",
+        )
+        sp.add_argument(
+            "--fail-on",
+            choices=["info", "low", "medium", "high", "none"],
+            default="medium",
+            help="exit 1 if any finding is at or above this severity (default medium)",
+        )
+        sp.add_argument(
+            "--allow-private-probe",
+            action="store_true",
+            help="with --probe-http, also probe non-loopback private/LAN targets",
+        )
+        sp.add_argument(
+            "--probe-timeout",
+            type=float,
+            default=3.0,
+            metavar="SECONDS",
+            help="per-request probe timeout (default 3)",
+        )
+
+    sc = sub.add_parser(
+        "scan",
+        help="screen tool descriptions for injection (static), or scan MCP client configs "
+        "(--config/--dir/--discover)",
+    )
     server_opts(sc)
     sc.add_argument("--json", action="store_true")
     sc.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
     sc.add_argument("--peer-lock", action="append", metavar="LOCK", help="check for tool shadowing")
     classifier_opts(sc)
+    config_opts(sc)
+    sc.add_argument(
+        "--probe-http",
+        action="store_true",
+        help="opt-in: send live Host/Origin probes to configured HTTP servers (loopback only "
+        "unless --allow-private-probe); no network access without this flag",
+    )
     sc.set_defaults(func=cmd_scan)
+
+    pb = sub.add_parser(
+        "probe",
+        help="opt-in live Host/Origin (DNS rebinding) probe of HTTP servers in client configs",
+    )
+    config_opts(pb)
+    pb.add_argument("--json", action="store_true")
+    pb.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
+    pb.set_defaults(func=cmd_probe)
 
     au = sub.add_parser("audit", help="audit log tools")
     au.add_argument("action", choices=["verify", "head"])

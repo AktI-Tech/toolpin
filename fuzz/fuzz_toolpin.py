@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coverage-guided fuzz harness for toolpin (Atheris / libFuzzer).
 
-One harness, eleven targets. The first byte of each input picks the target, the rest is the
+One harness, twelve targets. The first byte of each input picks the target, the rest is the
 payload, so one corpus exercises all of them:
 
   0  relay-parse    parse_message(): strict JSON-RPC line parsing
@@ -15,6 +15,7 @@ payload, so one corpus exercises all of them:
   8  http-ssrf      upstream URL and IP SSRF validation (IPv4/IPv6/mapped/metadata/schemes)
   9  http-sse       SSE framing parser with size limits and UTF-8/NUL validation
  10  classifier     local injection classifier (untrusted text + untrusted model JSON)
+ 11  client-config  MCP client-config parser and static scanner (Stage 4)
 
 Seeds come from conformance/fuzz-seeds.json (see fuzz/make_corpus.py).
 
@@ -76,6 +77,7 @@ TARGETS = (
     "http-ssrf",
     "http-sse",
     "classifier",
+    "client-config",
 )
 SECRET = "AKIA" + "IOSFODNN7EXAMPLE"  # public AWS documentation example, split
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9])" + SECRET + r"(?![A-Za-z0-9])")
@@ -307,6 +309,59 @@ def t_classifier(data: bytes) -> None:
     assert 0.0 <= r2.score <= 1.0
 
 
+def t_client_config(data: bytes) -> None:
+    from toolpin.canonical import canonical_json
+    from toolpin.sarif import to_sarif
+    from toolpin.scanner import (
+        ConfigFile,
+        ServerEntry,
+        build_client_config_pins,
+        entry_fingerprint,
+        parse_config_text,
+        scan_configs,
+    )
+    from toolpin.snapshot import definition_snapshot
+
+    text = data.decode("utf-8", errors="replace")
+    try:
+        parsed = parse_config_text(text)
+    except (ValueError, RecursionError):
+        parsed = None
+    cf = ConfigFile("fuzz/.mcp.json", "project")
+    if isinstance(parsed, dict):
+        for key in ("mcpServers", "servers"):
+            servers = parsed.get(key)
+            if isinstance(servers, dict):
+                for name, entry in servers.items():
+                    if isinstance(entry, dict):
+                        cf.entries.append(ServerEntry(str(name), cf.path, "project", key, entry))
+                    else:
+                        cf.error = "entry is not an object"
+    elif parsed is None:
+        cf.error = "malformed JSON"
+    fs = scan_configs([cf])
+    pins = build_client_config_pins([cf])
+    blob = canonical_json({"pins": pins, "findings": [f.to_dict() for f in fs]})
+    blob += canonical_json(to_sarif(fs, cf.path, "scan"))
+    for e in cf.entries:
+        assert entry_fingerprint(e) == entry_fingerprint(e)
+        for v in list(e.env.values()) + list(e.headers.values()):
+            if isinstance(v, str) and len(v) >= 16 and "REDACTED" not in v and v.isalnum():
+                # secret values must never be echoed (heuristic: long opaque values under
+                # sensitive keys)
+                from toolpin.scanner import is_sensitive_key, looks_like_placeholder
+
+                keys = [k for k, x in list(e.env.items()) + list(e.headers.items()) if x == v]
+                if any(is_sensitive_key(str(k)) for k in keys) and not looks_like_placeholder(v):
+                    assert v not in blob, "secret value leaked into scanner output"
+        if isinstance(e.raw.get("inputSchema"), dict):
+            definition_snapshot({"name": e.name, "inputSchema": e.raw["inputSchema"]})
+    if isinstance(parsed, dict) and isinstance(parsed.get("tools"), list):
+        for t in parsed["tools"]:
+            if isinstance(t, dict):
+                definition_snapshot(t)
+
+
 FUNCS = (
     t_relay_parse,
     t_relay_client,
@@ -319,6 +374,7 @@ FUNCS = (
     t_http_ssrf,
     t_http_sse,
     t_classifier,
+    t_client_config,
 )
 
 

@@ -148,6 +148,24 @@ _BLOCKED_NETS_V6 = (
     ipaddress.ip_network("ff00::/8"),  # multicast
     ipaddress.ip_network("100::/64"),  # discard
     ipaddress.ip_network("2001:db8::/32"),  # documentation
+    # Stage 4: Python-version-independent tables matching Python 3.12/3.13 ipaddress
+    # (IANA IPv6 Special-Purpose Address Registry). Python 3.11 treats these as global.
+    ipaddress.ip_network("2002::/16"),  # 6to4 (deprecated, RFC 7526)
+    ipaddress.ip_network("3fff::/20"),  # documentation (RFC 9637)
+    ipaddress.ip_network("64:ff9b:1::/48"),  # NAT64 local-use (RFC 8215)
+)
+
+# 2001::/23 is "not globally reachable" except these allocations, which Python 3.12+
+# reports as global (and Python 3.11 as private): protocol assignments, ORCHIDv2
+# (2001:20::/28) and Drone Remote ID (2001:30::/28).
+_NON_GLOBAL_V6_TEREDO_BLOCK = ipaddress.ip_network("2001::/23")
+_GLOBAL_V6_EXCEPTIONS = (
+    ipaddress.ip_network("2001:1::1/128"),
+    ipaddress.ip_network("2001:1::2/128"),
+    ipaddress.ip_network("2001:3::/32"),
+    ipaddress.ip_network("2001:4:112::/48"),
+    ipaddress.ip_network("2001:20::/28"),
+    ipaddress.ip_network("2001:30::/28"),
 )
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -588,14 +606,17 @@ def _ip_block_reason(
         for net in _BLOCKED_NETS_V6:
             if ip in net:
                 return f"non-public IPv6 address in {net}"
-        if not ip.is_global:
-            return "non-global IPv6 address"
+        if ip in _NON_GLOBAL_V6_TEREDO_BLOCK and not any(
+            ip in net for net in _GLOBAL_V6_EXCEPTIONS
+        ):
+            return f"non-public IPv6 address in {_NON_GLOBAL_V6_TEREDO_BLOCK}"
+        # No fallback to ip.is_global: its tables differ between Python 3.11 and 3.12+.
         return None
     for net in _BLOCKED_NETS_V4:
         if ip in net:
             return f"non-public IPv4 address in {net}"
-    if not ip.is_global:
-        return "non-global IPv4 address"
+    # No fallback to ip.is_global (see above); the explicit list covers every non-global
+    # IPv4 range of Python 3.12/3.13.
     return None
 
 

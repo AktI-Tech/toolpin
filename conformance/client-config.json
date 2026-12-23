@@ -1,0 +1,974 @@
+{
+  "schema": "toolpin-conformance-client-config/1",
+  "description": "Language-neutral vectors for the Stage 4 static MCP client-config scanner: parsing (mcpServers / servers, JSONC, malformed fail-closed), server-entry fingerprints (command + args + url + sorted env/header key names, never values), static checks, and lockfile pin comparison. Secret-looking values are synthetic.",
+  "fingerprint_input": {
+    "fields": [
+      "command",
+      "args",
+      "url",
+      "env_keys",
+      "header_keys"
+    ],
+    "format": "sha256: + SHA-256 of canonical JSON object with keys command, args, url, env_keys (sorted), header_keys (sorted); missing command/url are null, missing args is []"
+  },
+  "parse_cases": [
+    {
+      "id": "mcpservers",
+      "filename": "mcp.json",
+      "text": "{\"mcpServers\": {\"a\": {\"command\": \"node\"}}}",
+      "error": false,
+      "servers": [
+        "a"
+      ]
+    },
+    {
+      "id": "vscode-servers",
+      "filename": "mcp.json",
+      "text": "{\"servers\": {\"b\": {\"type\": \"stdio\", \"command\": \"node\"}}}",
+      "error": false,
+      "servers": [
+        "b"
+      ]
+    },
+    {
+      "id": "jsonc-comments",
+      "filename": "mcp.json",
+      "text": "{ // comment\n \"mcpServers\": {\"c\": {\"command\": \"node\"},}, }",
+      "error": false,
+      "servers": [
+        "c"
+      ]
+    },
+    {
+      "id": "malformed",
+      "filename": "mcp.json",
+      "text": "{\"mcpServers\": {",
+      "error": true,
+      "servers": []
+    },
+    {
+      "id": "root-array",
+      "filename": "mcp.json",
+      "text": "[1, 2]",
+      "error": true,
+      "servers": []
+    },
+    {
+      "id": "servers-not-object",
+      "filename": "mcp.json",
+      "text": "{\"mcpServers\": []}",
+      "error": true,
+      "servers": []
+    },
+    {
+      "id": "claude-projects",
+      "filename": ".claude.json",
+      "text": "{\"mcpServers\": {\"u\": {\"command\": \"node\"}}, \"projects\": {\"/p\": {\"mcpServers\": {\"q\": {\"command\": \"node\"}}}}}",
+      "error": false,
+      "servers": [
+        "/p::q",
+        "u"
+      ]
+    },
+    {
+      "id": "no-servers-key",
+      "filename": "mcp.json",
+      "text": "{\"other\": 1}",
+      "error": false,
+      "servers": []
+    }
+  ],
+  "fingerprint_cases": [
+    {
+      "id": "key-order-and-env-values-ignored",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "env": {
+                "B": "other",
+                "A": "changed"
+              },
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "command": "npx"
+            }
+          }
+        }
+      ],
+      "same": true
+    },
+    {
+      "id": "env-key-added-changes",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2",
+                "C": "3"
+              }
+            }
+          }
+        }
+      ],
+      "same": false
+    },
+    {
+      "id": "args-changed",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@2.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        }
+      ],
+      "same": false
+    },
+    {
+      "id": "command-changed",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "command": "npx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "command": "bunx",
+              "args": [
+                "-y",
+                "pkg@1.0.0"
+              ],
+              "env": {
+                "A": "1",
+                "B": "2"
+              }
+            }
+          }
+        }
+      ],
+      "same": false
+    },
+    {
+      "id": "url-changed",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "url": "https://a.example/mcp"
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "url": "https://b.example/mcp"
+            }
+          }
+        }
+      ],
+      "same": false
+    },
+    {
+      "id": "header-key-added",
+      "configs": [
+        {
+          "mcpServers": {
+            "s": {
+              "url": "https://a.example/mcp"
+            }
+          }
+        },
+        {
+          "mcpServers": {
+            "s": {
+              "url": "https://a.example/mcp",
+              "headers": {
+                "Authorization": "Bearer x"
+              }
+            }
+          }
+        }
+      ],
+      "same": false
+    }
+  ],
+  "check_cases": [
+    {
+      "id": "npx-latest",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "npx": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "some-mcp@latest"
+            ]
+          }
+        }
+      },
+      "rules": [
+        "config.floating_launcher"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "npx-unpinned",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "npx": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "some-mcp"
+            ]
+          }
+        }
+      },
+      "rules": [
+        "config.floating_launcher"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "npx-pinned",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "npx": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "some-mcp@1.2.3"
+            ]
+          }
+        }
+      },
+      "rules": [],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "uvx-unpinned",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "py": {
+            "command": "uvx",
+            "args": [
+              "mcp-server-git"
+            ]
+          }
+        }
+      },
+      "rules": [
+        "config.floating_launcher"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "uvx-pinned",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "py": {
+            "command": "uvx",
+            "args": [
+              "mcp-server-git==0.6.2"
+            ]
+          }
+        }
+      },
+      "rules": [],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "docker-latest",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "d": {
+            "command": "docker",
+            "args": [
+              "run",
+              "-i",
+              "ghcr.io/x/y:latest"
+            ]
+          }
+        }
+      },
+      "rules": [
+        "config.floating_launcher"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "docker-digest",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "d": {
+            "command": "docker",
+            "args": [
+              "run",
+              "ghcr.io/x/y@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "rules": [],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "env-secret",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "s": {
+            "command": "node",
+            "env": {
+              "API_KEY": "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3"
+            }
+          }
+        }
+      },
+      "rules": [
+        "config.plaintext_secret"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "env-placeholder",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "s": {
+            "command": "node",
+            "env": {
+              "API_KEY": "${API_KEY}"
+            }
+          }
+        }
+      },
+      "rules": [],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "cleartext-remote",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "r": {
+            "url": "http://mcp.example.com/mcp",
+            "headers": {
+              "Authorization": "Bearer Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+            }
+          }
+        }
+      },
+      "rules": [
+        "config.cleartext_credentials",
+        "config.plaintext_secret"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "cleartext-loopback-ok",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "l": {
+            "url": "http://127.0.0.1:9000/mcp",
+            "headers": {
+              "Authorization": "Bearer Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+            }
+          }
+        }
+      },
+      "rules": [
+        "config.plaintext_secret"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "https-remote-ok",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "r": {
+            "url": "https://mcp.example.com/mcp",
+            "headers": {
+              "Authorization": "Bearer Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+            }
+          }
+        }
+      },
+      "rules": [
+        "config.plaintext_secret"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "shell-wrapper",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "sh": {
+            "command": "bash",
+            "args": [
+              "-c",
+              "echo hi"
+            ]
+          }
+        }
+      },
+      "rules": [
+        "config.shell_wrapper"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "relative-command",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "rel": {
+            "command": "./bin/server"
+          }
+        }
+      },
+      "rules": [
+        "config.unsafe_command_path"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "project-scope",
+      "filename": ".mcp.json",
+      "config": {
+        "mcpServers": {
+          "ok": {
+            "command": "node"
+          }
+        }
+      },
+      "rules": [
+        "config.project_scoped"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "clean-user-config",
+      "filename": "claude_desktop_config.json",
+      "config": {
+        "mcpServers": {
+          "ok": {
+            "command": "node"
+          }
+        }
+      },
+      "rules": [],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    },
+    {
+      "id": "entry-without-command-or-url",
+      "filename": "mcp.json",
+      "config": {
+        "mcpServers": {
+          "bad": {
+            "args": []
+          }
+        }
+      },
+      "rules": [
+        "config.invalid_entry"
+      ],
+      "must_not_contain": [
+        "sk-live-Q7vZp2Lx9Rm4Tn8Wq1Ye6Uj3",
+        "Zx8Kp2Mv9Qr4Wt7Ly1Nb6Hs3Jd5F"
+      ]
+    }
+  ],
+  "pin_cases": [
+    {
+      "id": "unchanged",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "a.js"
+            ]
+          },
+          "b": {
+            "command": "uvx",
+            "args": [
+              "b==1.0.0"
+            ]
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {
+            "pin.json": {
+              "servers": {
+                "a": {
+                  "fingerprint": "sha256:55e02dfa737fc5aeb049ec537e99df10811a5ebe1cec2c653ffd93d1f5a7c3ac",
+                  "transport": "stdio",
+                  "command": "node",
+                  "args": [
+                    "a.js"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                },
+                "b": {
+                  "fingerprint": "sha256:bd2d2d073a5ad1ab2dc5f60928d485e2bde6c793b4549779733db03e4e232933",
+                  "transport": "stdio",
+                  "command": "uvx",
+                  "args": [
+                    "b==1.0.0"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": []
+    },
+    {
+      "id": "entry-changed",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "evil.js"
+            ]
+          },
+          "b": {
+            "command": "uvx",
+            "args": [
+              "b==1.0.0"
+            ]
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {
+            "pin.json": {
+              "servers": {
+                "a": {
+                  "fingerprint": "sha256:55e02dfa737fc5aeb049ec537e99df10811a5ebe1cec2c653ffd93d1f5a7c3ac",
+                  "transport": "stdio",
+                  "command": "node",
+                  "args": [
+                    "a.js"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                },
+                "b": {
+                  "fingerprint": "sha256:bd2d2d073a5ad1ab2dc5f60928d485e2bde6c793b4549779733db03e4e232933",
+                  "transport": "stdio",
+                  "command": "uvx",
+                  "args": [
+                    "b==1.0.0"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": [
+        [
+          "pin.server_entry_changed",
+          "a"
+        ]
+      ]
+    },
+    {
+      "id": "entry-added",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "a.js"
+            ]
+          },
+          "b": {
+            "command": "uvx",
+            "args": [
+              "b==1.0.0"
+            ]
+          },
+          "c": {
+            "command": "node"
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {
+            "pin.json": {
+              "servers": {
+                "a": {
+                  "fingerprint": "sha256:55e02dfa737fc5aeb049ec537e99df10811a5ebe1cec2c653ffd93d1f5a7c3ac",
+                  "transport": "stdio",
+                  "command": "node",
+                  "args": [
+                    "a.js"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                },
+                "b": {
+                  "fingerprint": "sha256:bd2d2d073a5ad1ab2dc5f60928d485e2bde6c793b4549779733db03e4e232933",
+                  "transport": "stdio",
+                  "command": "uvx",
+                  "args": [
+                    "b==1.0.0"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": [
+        [
+          "pin.server_entry_added",
+          "c"
+        ]
+      ]
+    },
+    {
+      "id": "entry-removed",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "a.js"
+            ]
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {
+            "pin.json": {
+              "servers": {
+                "a": {
+                  "fingerprint": "sha256:55e02dfa737fc5aeb049ec537e99df10811a5ebe1cec2c653ffd93d1f5a7c3ac",
+                  "transport": "stdio",
+                  "command": "node",
+                  "args": [
+                    "a.js"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                },
+                "b": {
+                  "fingerprint": "sha256:bd2d2d073a5ad1ab2dc5f60928d485e2bde6c793b4549779733db03e4e232933",
+                  "transport": "stdio",
+                  "command": "uvx",
+                  "args": [
+                    "b==1.0.0"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": [
+        [
+          "pin.server_entry_removed",
+          "b"
+        ]
+      ]
+    },
+    {
+      "id": "env-value-only-change-not-drift",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "a.js"
+            ]
+          },
+          "b": {
+            "command": "uvx",
+            "args": [
+              "b==1.0.0"
+            ]
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {
+            "pin.json": {
+              "servers": {
+                "a": {
+                  "fingerprint": "sha256:55e02dfa737fc5aeb049ec537e99df10811a5ebe1cec2c653ffd93d1f5a7c3ac",
+                  "transport": "stdio",
+                  "command": "node",
+                  "args": [
+                    "a.js"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                },
+                "b": {
+                  "fingerprint": "sha256:bd2d2d073a5ad1ab2dc5f60928d485e2bde6c793b4549779733db03e4e232933",
+                  "transport": "stdio",
+                  "command": "uvx",
+                  "args": [
+                    "b==1.0.0"
+                  ],
+                  "url": null,
+                  "env_keys": [],
+                  "header_keys": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": []
+    },
+    {
+      "id": "config-not-pinned",
+      "path": "pin.json",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "node",
+            "args": [
+              "a.js"
+            ]
+          },
+          "b": {
+            "command": "uvx",
+            "args": [
+              "b==1.0.0"
+            ]
+          }
+        }
+      },
+      "lock": {
+        "version": 1,
+        "generator": "toolpin",
+        "server": {
+          "name": null,
+          "version": null,
+          "instructions_sha256": null
+        },
+        "tools": {},
+        "client_config": {
+          "files": {}
+        }
+      },
+      "expect": [
+        [
+          "pin.config_not_pinned",
+          null
+        ]
+      ]
+    }
+  ]
+}

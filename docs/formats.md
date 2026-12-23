@@ -120,3 +120,16 @@ URL/IP checks and SSE framing live in `conformance/http-proxy.json`.
 - **Conformance vectors**: `conformance/lockfile-signing.json` specifies canonical digest
   binding, certificate identity/issuer matching, URL sanitization, and provenance diff rules
   for the Rust port.
+
+## Stage 4 additions to the lockfile (optional, v1-compatible)
+
+- **`definition`** on a tool entry: redacted snapshot of the approved tool definition (any of
+  `name`, `title`, `description`, `inputSchema`, `outputSchema`, `annotations`). Not part of the
+  tool hash or of the comparison, so existing lockfiles and signed digests are unaffected.
+  `--no-snapshots` omits it.
+- **`client_config.files.<path>.servers.<name>`**: pinned client-config server entries with a
+  `fingerprint` over canonical JSON of `{command, args, url, env_keys, header_keys}` (sorted key
+  names only, never env/header values).
+- Stored tool `description` values are secret-redacted on new writes.
+
+See [scanner.md](scanner.md).
