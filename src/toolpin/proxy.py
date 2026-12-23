@@ -46,6 +46,7 @@ from typing import IO, Any
 
 from toolpin.audit import AuditLog
 from toolpin.canonical import CATALOG_ID, tool_fingerprint
+from toolpin.classifier import build_classifier
 from toolpin.confirm import (
     INPUT_KEY,
     ConfirmTokens,
@@ -166,7 +167,12 @@ class Proxy:
         self.cfg = cfg
         self.policy = cfg.policy
         self.redactor = Redactor(secrets=self.policy.redact_secrets, pii=self.policy.redact_pii)
-        self.screener = Screener(self.policy.allowed_image_hosts)
+        clf = build_classifier(
+            self.policy.classifier_mode,
+            self.policy.classifier_model,
+            self.policy.classifier_threshold,
+        )
+        self.screener = Screener(self.policy.allowed_image_hosts, classifier=clf)
         self.audit = AuditLog(cfg.audit_path, Redactor())
         self.client_in = client_in or sys.stdin.buffer
         self.client_out = client_out or sys.stdout.buffer

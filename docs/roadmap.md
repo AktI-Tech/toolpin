@@ -47,14 +47,26 @@ weeks. Built by Akai Tek SI Lab.
 Moved to later stages: nightly coverage-guided fuzzing (Stage 3), taint that follows data
 across servers (Stage 4, multi-server mode).
 
-## Stage 3: larger (L)
-- **Streamable HTTP proxy** with Origin checks, protocol-version and `Mcp-Method`/`Mcp-Name`
-  header consistency, no token passthrough, and SSRF guards (MCP07, MCP01, MCP05).
-- **Signed lockfiles and provenance**: Sigstore keyless signing of `toolpin.lock`, server
-  package provenance recorded in the lock, and an SBOM with each release (MCP04, ASI04, LLM03).
-- **Optional local classifier** for injection screening, measured on paraphrased and
-  non-English cases (LLM01, MCP06).
-- **OpenCRE references** (ASVS, CWE) on every finding.
+## Stage 3: done on `stage3` branch (unreleased)
+- **OpenCRE, OWASP ASVS 4.0.3 and CWE references** on every finding in JSON, audit logs,
+  SARIF, and text output, with `conformance/references.json` and `toolpin owasp`.
+- **Nightly coverage-guided fuzzing** (`fuzz/fuzz_toolpin.py`, stdlib coverage-guided
+  fallback `fuzz/run_fallback.py`, and `.github/workflows/fuzz-nightly.yml`) across 11
+  targets (relay parsing, both relay directions, screening, redaction, policy, canonical JSON,
+  HTTP headers, HTTP SSRF, HTTP SSE, and the local classifier). See [fuzzing.md](fuzzing.md).
+- **Streamable HTTP proxy** (`toolpin http`) reusing `Proxy` with loopback-only bind by
+  default, `Origin`/`Host` checks, `MCP-Protocol-Version` and `Mcp-Method`/`Mcp-Name`
+  consistency (`-32020 HeaderMismatch`), client credential stripping, DNS-pinned SSRF
+  validation, and bounded SSE framing (MCP07, MCP01, MCP05). See [http-proxy.md](http-proxy.md).
+- **Signed lockfiles, server provenance and release SBOM workflow**: Sigstore keyless signing
+  and verification (`toolpin sign`, `toolpin verify-lock`, `--require-signature`), secret-free
+  server package provenance in `toolpin.lock` (`--require-provenance`), and a SHA-pinned
+  CycloneDX 1.5 SBOM + attestation workflow (`.github/workflows/sbom.yml`) (MCP04, ASI04,
+  LLM03). See [signing.md](signing.md).
+- **Optional local injection classifier** (`--classifier local`, off by default): offline,
+  zero-dependency sparse linear JSON model (`toolpin-classifier-v1`), measured on
+  paraphrased and non-English held-out cases with benign hard negatives (LLM01, MCP06). See
+  [classifier.md](classifier.md).
 
 ## Stage 4: OWASP-facing
 - **Client-config scanner and multi-server mode**: find every configured server (MCP09) and

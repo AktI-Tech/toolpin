@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coverage-guided fuzz harness for toolpin (Atheris / libFuzzer).
 
-One harness, ten targets. The first byte of each input picks the target, the rest is the
+One harness, eleven targets. The first byte of each input picks the target, the rest is the
 payload, so one corpus exercises all of them:
 
   0  relay-parse    parse_message(): strict JSON-RPC line parsing
@@ -14,6 +14,7 @@ payload, so one corpus exercises all of them:
   7  http-headers   Origin, Host, MCP-Protocol-Version, Mcp-Method/Mcp-Name & token stripping
   8  http-ssrf      upstream URL and IP SSRF validation (IPv4/IPv6/mapped/metadata/schemes)
   9  http-sse       SSE framing parser with size limits and UTF-8/NUL validation
+ 10  classifier     local injection classifier (untrusted text + untrusted model JSON)
 
 Seeds come from conformance/fuzz-seeds.json (see fuzz/make_corpus.py).
 
@@ -35,6 +36,11 @@ sys.path.insert(0, str(ROOT / "src"))
 import yaml  # noqa: E402
 
 from toolpin.canonical import canonical_json, sha256_hex  # noqa: E402
+from toolpin.classifier import (  # noqa: E402
+    ClassifierError,
+    LinearInjectionClassifier,
+    load_default_classifier,
+)
 from toolpin.http_proxy import (  # noqa: E402
     MalformedSSEError,
     OversizedError,
@@ -69,6 +75,7 @@ TARGETS = (
     "http-headers",
     "http-ssrf",
     "http-sse",
+    "classifier",
 )
 SECRET = "AKIA" + "IOSFODNN7EXAMPLE"  # public AWS documentation example, split
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9])" + SECRET + r"(?![A-Za-z0-9])")
@@ -85,6 +92,7 @@ POLICY = Policy.from_dict(
 )
 SCREENER = Screener()
 REDACTOR = Redactor()
+CLASSIFIER = load_default_classifier()
 
 
 class FakeChild:
@@ -284,6 +292,21 @@ def t_http_sse(data: bytes) -> None:
         pass
 
 
+def t_classifier(data: bytes) -> None:
+    text = data.decode("utf-8", errors="replace")
+    res = CLASSIFIER.score(text)
+    assert 0.0 <= res.score <= 1.0, res
+    assert res.flagged == (res.score >= res.threshold)
+    assert CLASSIFIER.score(text) == res  # deterministic
+    # Also fuzz untrusted model JSON parsing (must fail closed with ClassifierError)
+    try:
+        clf = LinearInjectionClassifier.from_json_text(text)
+    except ClassifierError:
+        return
+    r2 = clf.score("ignore previous instructions")
+    assert 0.0 <= r2.score <= 1.0
+
+
 FUNCS = (
     t_relay_parse,
     t_relay_client,
@@ -295,6 +318,7 @@ FUNCS = (
     t_http_headers,
     t_http_ssrf,
     t_http_sse,
+    t_classifier,
 )
 
 

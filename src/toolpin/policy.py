@@ -21,6 +21,7 @@ from toolpin.findings import Finding
 SCREEN_MODES_DESC = ("flag", "block")
 SCREEN_MODES_RESULT = ("flag", "quarantine", "block")
 SCREEN_MODES_SERVER_REQ = ("flag", "block")
+CLASSIFIER_MODES = ("off", "local")
 ANNOTATION_MODES = ("allow", "confirm", "deny")
 SERVER_REQUEST_MODES = ("allow", "deny")
 SERVER_REQUEST_KINDS = ("sampling", "elicitation", "roots")
@@ -87,6 +88,17 @@ class Decision:
         return "; ".join(f.message for f in self.findings)
 
 
+def _parse_optional_prob(val: object, name: str) -> float | None:
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int | float):
+        raise PolicyError(f"{name} must be a number between 0 and 1")
+    f = float(val)
+    if not (0.0 < f < 1.0):
+        raise PolicyError(f"{name} must be strictly between 0 and 1")
+    return f
+
+
 def _mode(value: Any, default: str) -> str:
     """A mode value from YAML. YAML 1.1 reads an unquoted off/no as false: accept that."""
     if value is None:
@@ -123,6 +135,9 @@ class Policy:
     strip_invisible: bool = True
     defang_exfil_links: bool = True
     allowed_image_hosts: list[str] = field(default_factory=list)
+    classifier_mode: str = "off"
+    classifier_model: str | None = None
+    classifier_threshold: float | None = None
     redact_secrets: bool = True
     redact_pii: bool = True
     confirmed_tools: set[str] = field(default_factory=set)
@@ -278,6 +293,13 @@ class Policy:
             strip_invisible=bool(scr.get("strip_invisible", True)),
             defang_exfil_links=bool(scr.get("defang_exfil_links", True)),
             allowed_image_hosts=list(scr.get("allowed_image_hosts") or []),
+            classifier_mode=_mode(scr.get("classifier"), "off"),
+            classifier_model=None
+            if scr.get("classifier_model") is None
+            else str(scr.get("classifier_model")),
+            classifier_threshold=_parse_optional_prob(
+                scr.get("classifier_threshold"), "screening.classifier_threshold"
+            ),
             redact_secrets=bool(red.get("secrets", True)),
             redact_pii=bool(red.get("pii", True)),
             annotation_destructive=str(ann.get("destructive", "allow")),
@@ -324,6 +346,8 @@ class Policy:
             raise PolicyError(f"screening.descriptions must be one of {SCREEN_MODES_DESC}")
         if pol.screen_results not in SCREEN_MODES_RESULT:
             raise PolicyError(f"screening.results must be one of {SCREEN_MODES_RESULT}")
+        if pol.classifier_mode not in CLASSIFIER_MODES:
+            raise PolicyError(f"screening.classifier must be one of {CLASSIFIER_MODES}")
         return pol
 
     @classmethod

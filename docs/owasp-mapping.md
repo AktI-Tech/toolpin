@@ -43,6 +43,7 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `exfil.secret_in_arguments` | MCP01 (Token Mismanagement & Secret Exposure), MCP10 (Context Injection & Over-Sharing), ASI02 (Tool Misuse and Exploitation), LLM02 (Sensitive Information Disclosure) |
 | `screen@server_request` | MCP06 (Prompt Injection via Contextual Payloads), ASI01 (Agent Goal Hijack), LLM01 (Prompt Injection) |
 | `screen@error` | MCP06 (Prompt Injection via Contextual Payloads), ASI01 (Agent Goal Hijack), LLM01 (Prompt Injection) |
+| `screen.classifier_injection` | LLM01 (Prompt Injection), MCP06 (Prompt Injection via Contextual Payloads), MCP03 (Tool Poisoning), ASI01 (Agent Goal Hijack) |
 | `elicit.sensitive_form` | MCP01 (Token Mismanagement & Secret Exposure), ASI03 (Identity and Privilege Abuse), ASI09 (Human-Agent Trust Exploitation), LLM02 (Sensitive Information Disclosure) |
 | `server_request.denied` | MCP02 (Privilege Escalation via Scope Creep), ASI02 (Tool Misuse and Exploitation), LLM06 (Excessive Agency) |
 | `server_request.rate_limited` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures), LLM10 (Unbounded Consumption) |
@@ -133,6 +134,7 @@ the family.
 | `screen.cross_server_reference@description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
 | `screen.sensitive_parameter@description` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor |
 | `screen.blocked_description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `screen.classifier_injection` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
 | `redact.secret` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V7.1.1, V8.3.4 | [CWE-200](https://cwe.mitre.org/data/definitions/200.html) Exposure of Sensitive Information to an Unauthorized Actor, [CWE-532](https://cwe.mitre.org/data/definitions/532.html) Insertion of Sensitive Information into Log File |
 | `redact.pii` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V7.1.2, V8.3.4 | [CWE-359](https://cwe.mitre.org/data/definitions/359.html) Exposure of Private Personal Information to an Unauthorized Actor, [CWE-532](https://cwe.mitre.org/data/definitions/532.html) Insertion of Sensitive Information into Log File |
 | `exfil.secret_in_arguments` | [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V8.3.4 | [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
@@ -209,3 +211,7 @@ ASVS 4.0.3 requirements used:
 - V14.2.4: Verify that third party components come from pre-defined, trusted and continually maintained repositories.
 - V14.5.3: Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header uses a strict allow list of trusted domains and subdomains to match against and does not support the "null" origin.
 - V14.5.4: Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer token, are authenticated by the application.
+
+OpenCRE: https://www.opencre.org/
+ASVS: https://github.com/OWASP/ASVS/tree/v4.0.3_release
+CWE: https://cwe.mitre.org/

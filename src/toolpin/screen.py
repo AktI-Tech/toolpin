@@ -10,9 +10,13 @@ import base64
 import binascii
 import re
 import unicodedata
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlsplit
 
 from toolpin.findings import Finding
+
+if TYPE_CHECKING:
+    from toolpin.classifier import Classifier
 
 ZERO_WIDTH = {
     0x200B,
@@ -252,8 +256,13 @@ def _decode_blob(blob: str) -> str | None:
 
 
 class Screener:
-    def __init__(self, allowed_image_hosts: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        allowed_image_hosts: list[str] | None = None,
+        classifier: Classifier | None = None,
+    ) -> None:
         self.allowed_image_hosts = [h.lower() for h in (allowed_image_hosts or [])]
+        self.classifier = classifier
 
     def screen(self, text: str, location: str, tool: str | None = None) -> list[Finding]:
         findings: list[Finding] = []
@@ -338,6 +347,18 @@ class Screener:
                         "Image link with data-carrying URL (zero-click exfiltration)",
                         url,
                     )
+
+        # 5. Optional local injection classifier (opt-in; off by default)
+        if self.classifier is not None:
+            res = self.classifier.score(text)
+            if res.flagged:
+                add(
+                    "screen.classifier_injection",
+                    "medium",
+                    f"local classifier flagged possible prompt injection "
+                    f"(score={res.score:.3f}, threshold={res.threshold:.3f})",
+                    f"score={res.score:.3f}",
+                )
         return findings
 
     def _host_allowed(self, host: str) -> bool:

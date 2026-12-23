@@ -103,6 +103,7 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "exfil.secret_in_arguments": ("MCP01", "MCP10", "ASI02", "LLM02"),
     "screen@server_request": ("MCP06", "ASI01", "LLM01"),
     "screen@error": ("MCP06", "ASI01", "LLM01"),
+    "screen.classifier_injection": ("LLM01", "MCP06", "MCP03", "ASI01"),
     # Requests the server sends towards the client (sampling, elicitation, roots)
     "elicit.sensitive_form": ("MCP01", "ASI03", "ASI09", "LLM02"),
     "server_request.denied": ("MCP02", "ASI02", "LLM06"),

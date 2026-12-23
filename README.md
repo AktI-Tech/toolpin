@@ -224,7 +224,8 @@ truncation or a full rewrite).
 
 - **Rule-based screening.** It catches known phrasings, hidden characters and encodings. It
   misses paraphrases, most non-English text, novel encodings, and instructions split across
-  separate calls. A pluggable local classifier is on the roadmap.
+  separate calls. For paraphrased and non-English attacks, an opt-in offline local classifier
+  is available via `--classifier local` (see [docs/classifier.md](docs/classifier.md)).
 - **Pinning is trust-on-first-use.** If a tool is already poisoned when you run `lock`, the
   lockfile pins the poison. Always read `toolpin scan` output and the lockfile diff.
 - Argument rules apply to top-level string arguments only. Path checks are lexical: they
@@ -236,7 +237,8 @@ truncation or a full rewrite).
 - MCP annotations come from the server and can lie. toolpin only uses them to add limits;
   a server that marks a destructive tool `readOnlyHint: true` escapes an annotation rule, so
   list sensitive tools explicitly in the policy.
-- stdio transport only. Streamable HTTP and OAuth come later.
+- Streamable HTTP is supported via `toolpin http` ([docs/http-proxy.md](docs/http-proxy.md));
+  OAuth client flows and multi-server mode come in Stage 4.
 - Session taint is per server: toolpin runs one proxy per server, so content flagged on one
   server does not yet taint calls to another server's tools. Its sink list is name-based;
   mark other tools that can send data out with `egress: true`.
@@ -248,8 +250,9 @@ truncation or a full rewrite).
 
 See [docs/roadmap.md](docs/roadmap.md). Stage 2 (2026-07-28 protocol, interactive
 confirmation, session taint, prompt and resource pinning, OpenTelemetry export and the FinBot
-adapter) is done on main. Next: Streamable HTTP, signed lockfiles with provenance, and an
-optional local classifier; then multi-server mode. Once the stages are done, toolpin will be
+adapter) is done on main. Stage 3 (OpenCRE/ASVS/CWE references, nightly fuzzing, Streamable HTTP proxy, Sigstore
+signed lockfiles with provenance & SBOM workflow, and the optional local classifier) is
+complete on the `stage3` branch; Stage 4 (multi-server mode, A2A, OWASP) is next. Once the stages are done, toolpin will be
 rewritten in Rust with the same CLI and file formats ([docs/rust-port.md](docs/rust-port.md));
 the formats are specified in [docs/formats.md](docs/formats.md) and the shared test vectors
 are in [conformance/](conformance/). The security self-review is in

@@ -14,6 +14,7 @@ None of them depends on Python behaviour.
 | OTel span file (JSONL) | `schemas/otel-span.v1.schema.json` | `--otel file` output |
 | Relay vectors | `schemas/conformance-relay.v1.schema.json` | see conformance/README.md |
 | Finding references | `schemas/conformance-references.v1.schema.json` | `conformance/references.json`: OpenCRE, ASVS 4.0.3 and CWE references per rule key |
+| Local classifier model | `schemas/classifier-model.v1.schema.json` | `toolpin-classifier-v1` JSON weights/limits; conformance vectors in `conformance/classifier.json` |
 
 ## Canonical JSON and hashes
 

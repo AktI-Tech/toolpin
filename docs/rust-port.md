@@ -54,6 +54,10 @@ and each crate is tested against the same conformance files.
 | `toolpin-otel` | `otel.py` | optional, behind a Cargo feature; JSONL span file and OTLP |
 | `toolpin-proxy` | `proxy.py` | the relay (tokio), pipeline, pending table, watchdog |
 | `toolpin-cli` | `cli.py` | the `toolpin` binary (clap) |
+| `toolpin-references` | `references.py` | OpenCRE, ASVS 4.0.3 and CWE lookup tables (`conformance/references.json`) |
+| `toolpin-classifier` | `classifier.py` | optional local linear classifier (`schemas/classifier-model.v1.schema.json`, `conformance/classifier.json`) |
+| `toolpin-http` | `http_proxy.py` | Streamable HTTP proxy, SSRF DNS pinning, header & SSE guards (`conformance/http-proxy.json`) |
+| `toolpin-signing` | `signing.py`, `provenance.py` | Sigstore bundle verification and server provenance (`conformance/lockfile-signing.json`) |
 | `toolpin-py` | (packaging) | maturin/PyO3 shim, only if we choose option B below |
 
 ## Crates we expect to use

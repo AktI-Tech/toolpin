@@ -79,9 +79,8 @@ legacy client without elicitation cannot confirm, so it gets refusals.
 - toolpin is still not a sandbox: a malicious server process can attack the machine directly.
 - Annotations are server-controlled; a lying server avoids annotation rules (but not explicit
   policy entries).
-- The fuzzer is mutation-based and stdlib-only; its seeds are now in `conformance/fuzz-seeds.json`.
-  A coverage-guided run (for example Atheris) and a property-based model of the protocol state
-  are on the roadmap (moved to Stage 3).
+- Nightly coverage-guided fuzzing (Atheris + stdlib coverage-guided fallback across 11
+  targets) is implemented in Stage 3; a property-based protocol state model remains future work.
 - Batches: MCP removed JSON-RPC batching in 2025-06-18. toolpin still splits batches and checks
   each item; a future release may reject batches outright.
 - Independent review: needs a person at AKT and, later, OWASP reviewers.
@@ -127,3 +126,20 @@ addressed:
   a verified 40-character commit SHA and produces a reproducible CycloneDX 1.5 JSON SBOM,
   SHA-256 checksums, and GitHub build-provenance and SBOM attestations without altering PyPI
   publish triggers.
+
+
+## Optional local injection classifier review (Stage 3)
+
+- **Opt-in and offline:** `--classifier local` is off by default, uses only the Python
+  standard library, makes zero network calls, and never loads `pickle` or executable code.
+- **Fail-closed model parsing:** `LinearInjectionClassifier.from_json_file` enforces a 16 MiB
+  size cap, catches malformed or deeply nested JSON (`RecursionError`), and validates every
+  format, feature, limit, threshold, and weight field fail-closed (CLI exit code `2`).
+- **Bounded CPU / DoS protection:** raw text is capped before normalization and evaluated in
+  fixed sliding windows (`chunk_chars = 1024`, `chunk_overlap = 256`, `max_chars = 16384`),
+  preventing both multi-megabyte CPU exhaustion and attack dilution inside long tool outputs.
+- **Honest caveats:** on the 82-item disjoint synthetic benchmark (`docs/classifier.md`), the
+  classifier lifts recall from 12.2% (regex-only) to 90.2% on paraphrased and non-English
+  cases at 0.125 ms p50, with a 4.9% FPR on hard negatives and missed short 2-character
+  Chinese compounds. It is defense-in-depth, not a replacement for pinning, policy, taint, or
+  confirmation.

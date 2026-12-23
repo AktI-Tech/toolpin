@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from toolpin import __version__, audit, otel, owasp, references
+from toolpin.classifier import CLASSIFIER_MODES, ClassifierError, build_classifier
 from toolpin.findings import Finding, at_least
 from toolpin.http_proxy import (
     DEFAULT_LISTEN,
@@ -142,6 +143,15 @@ def _check_lock_supply_chain(
     return blocked, findings
 
 
+def _apply_classifier_args(policy: Policy, args: argparse.Namespace) -> None:
+    if getattr(args, "classifier", None) is not None:
+        policy.classifier_mode = args.classifier
+    if getattr(args, "classifier_model", None) is not None:
+        policy.classifier_model = args.classifier_model
+    if getattr(args, "classifier_threshold", None) is not None:
+        policy.classifier_threshold = args.classifier_threshold
+
+
 def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     if not command:
         print("error: usage: toolpin run [options] -- <server command...>", file=sys.stderr)
@@ -172,6 +182,7 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     confirmed = set(args.confirm or [])
     confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
     policy.confirmed_tools = confirmed
+    _apply_classifier_args(policy, args)
     cfg = ProxyConfig(
         command=command,
         policy=policy,
@@ -220,6 +231,7 @@ def cmd_http(args: argparse.Namespace, _command: list[str]) -> int:
     confirmed = set(args.confirm or [])
     confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
     policy.confirmed_tools = confirmed
+    _apply_classifier_args(policy, args)
     try:
         listen_host, listen_port = parse_listen(args.listen)
     except ValueError as exc:
@@ -403,8 +415,13 @@ def cmd_verify(args: argparse.Namespace, command: list[str]) -> int:
 
 
 def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
+    clf = build_classifier(
+        args.classifier or "off",
+        args.classifier_model,
+        args.classifier_threshold,
+    )
     _info, instructions, tools = _load_tools(args, command)
-    scr = Screener()
+    scr = Screener(classifier=clf)
     fs = []
     if instructions:
         fs += scr.screen(instructions, "instructions")
@@ -567,6 +584,27 @@ def build_parser() -> argparse.ArgumentParser:
             help="verify Sigstore bundle offline using cached trusted root",
         )
 
+    def classifier_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--classifier",
+            choices=list(CLASSIFIER_MODES),
+            default=None,
+            help="optional local prompt-injection classifier: off (default) or local",
+        )
+        sp.add_argument(
+            "--classifier-model",
+            metavar="FILE",
+            default=None,
+            help="path to a toolpin-classifier-v1 JSON model (default: bundled model)",
+        )
+        sp.add_argument(
+            "--classifier-threshold",
+            type=float,
+            default=None,
+            metavar="FLOAT",
+            help="override classifier decision threshold in (0, 1)",
+        )
+
     r = sub.add_parser("run", help="proxy a stdio MCP server: toolpin run [opts] -- cmd ...")
     r.add_argument("--lock", help="lockfile (default: ./toolpin.lock if present)")
     r.add_argument("--no-lock", action="store_true", help="disable tool pinning")
@@ -608,6 +646,7 @@ def build_parser() -> argparse.ArgumentParser:
         "(needs toolpin[otel] and OTEL_EXPORTER_OTLP_ENDPOINT); env TOOLPIN_OTEL",
     )
     r.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
+    classifier_opts(r)
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
 
@@ -718,6 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="OpenTelemetry export: off (default), file or otlp; env TOOLPIN_OTEL",
     )
     hp.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
+    classifier_opts(hp)
     hp.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     hp.set_defaults(func=cmd_http)
 
@@ -779,6 +819,7 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--json", action="store_true")
     sc.add_argument("--sarif", metavar="FILE", help="also write findings as SARIF 2.1.0")
     sc.add_argument("--peer-lock", action="append", metavar="LOCK", help="check for tool shadowing")
+    classifier_opts(sc)
     sc.set_defaults(func=cmd_scan)
 
     au = sub.add_parser("audit", help="audit log tools")
@@ -806,6 +847,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args, command) or 0)
     except PolicyError as exc:
         print(f"policy error: {exc}", file=sys.stderr)
+        return 2
+    except ClassifierError as exc:
+        print(f"classifier error: {exc}", file=sys.stderr)
         return 2
     except MCPError as exc:
         print(f"error talking to server: {exc}", file=sys.stderr)

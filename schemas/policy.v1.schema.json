@@ -125,6 +125,31 @@
           "items": {
             "type": "string"
           }
+        },
+        "classifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "local"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
+        "classifier_model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional path to a toolpin-classifier-v1 JSON model file"
+        },
+        "classifier_threshold": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "Optional threshold override in (0, 1) for the local injection classifier"
         }
       }
     },

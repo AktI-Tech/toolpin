@@ -274,6 +274,7 @@ REFERENCES: dict[str, Ref] = {
     ),
     "screen.sensitive_parameter@description": _SENSITIVE_DATA,
     "screen.blocked_description": _PROMPT_INJECTION,
+    "screen.classifier_injection": _PROMPT_INJECTION,
     # Redaction
     "redact.secret": (("227-045",), ("V7.1.1", "V8.3.4"), ("CWE-200", "CWE-532")),
     "redact.pii": (("227-045",), ("V7.1.2", "V8.3.4"), ("CWE-359", "CWE-532")),

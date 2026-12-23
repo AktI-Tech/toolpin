@@ -6,15 +6,36 @@ versioning.
 
 ## [Unreleased]
 
+Stage 3 of the roadmap (on the `stage3` branch; not yet tagged or published).
+
 ### Added
-- OpenCRE, OWASP ASVS 4.0.3 and CWE references on every finding: a `references` object in
-  JSON output and audit records, tags and properties in SARIF, and a short suffix in text
-  output. `toolpin owasp` prints the references table too. New language-neutral vector
+- **OpenCRE, OWASP ASVS 4.0.3 and CWE references** on every finding: a `references` object
+  in JSON output and audit records, tags and properties in SARIF, and a short suffix in text
+  output. `toolpin owasp` prints the references table too. Language-neutral vector
   `conformance/references.json`. See [docs/owasp-mapping.md](docs/owasp-mapping.md).
-- Nightly coverage-guided fuzzing: an Atheris harness (`fuzz/fuzz_toolpin.py`) over relay
-  parsing, both relay directions, screening, redaction, policy loading and canonical JSON,
-  a standard-library coverage-guided fallback (`fuzz/run_fallback.py`), and
+- **Nightly coverage-guided fuzzing**: an Atheris harness (`fuzz/fuzz_toolpin.py`) across 11
+  targets (relay parsing, both relay directions, screening, redaction, policy loading,
+  canonical JSON, HTTP headers, HTTP SSRF, HTTP SSE, and the local classifier), a
+  standard-library coverage-guided fallback (`fuzz/run_fallback.py`), and
   `.github/workflows/fuzz-nightly.yml`. See [docs/fuzzing.md](docs/fuzzing.md).
+- **Streamable HTTP MCP proxy** (`toolpin http`): stdlib-only proxy reusing `Proxy`
+  pinning, policy, screening, redaction, taint, confirmation, and audit logic over Streamable
+  HTTP and SSE, with loopback-only bind by default, `Origin`/`Host` validation,
+  `MCP-Protocol-Version` and `Mcp-Method`/`Mcp-Name` checks (`-32020 HeaderMismatch`),
+  client credential stripping, DNS-pinned SSRF protection, and bounded SSE framing (8 new
+  `http.*` rules, `conformance/http-proxy.json`). See [docs/http-proxy.md](docs/http-proxy.md).
+- **Sigstore lockfile signing, server provenance and release SBOM workflow**: keyless
+  Sigstore signing and verification (`toolpin sign`, `toolpin verify-lock`,
+  `--require-signature`; optional `toolpin[signing]` extra), secret-free server package
+  provenance in `toolpin.lock` (`--require-provenance`), and a SHA-pinned CycloneDX 1.5
+  SBOM + attestation workflow (`.github/workflows/sbom.yml`; `conformance/lockfile-signing.json`).
+  See [docs/signing.md](docs/signing.md).
+- **Optional local prompt-injection classifier** (`--classifier local`, off by default):
+  zero-dependency offline sparse linear JSON model (`toolpin-classifier-v1`,
+  `schemas/classifier-model.v1.schema.json`, `conformance/classifier.json`), rule
+  `screen.classifier_injection`, CLI flags on `run`, `http`, and `scan`, policy YAML
+  support, and reproducible training/held-out benchmark script
+  (`scripts/train_classifier.py`). See [docs/classifier.md](docs/classifier.md).
 
 ### Fixed
 - Malformed policy files (wrong types, non-string keys, invalid YAML) made `toolpin run`
@@ -25,7 +46,6 @@ versioning.
   `input_required` requests, and in notifications sent with an id were forwarded without
   redaction. They are now redacted like tool results (audit event
   `server_request_redacted`).
-
 ## [0.3.0] - 2026-12-18
 
 Stage 2 of the roadmap.
