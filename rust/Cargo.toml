@@ -1,0 +1,43 @@
+# Stage 5 Rust rewrite workspace (see docs/rust-port.md). Built by Akai Tek SI Lab.
+[workspace]
+resolver = "2"
+members = [
+    "crates/toolpin-canonical",
+    "crates/toolpin-findings",
+    "crates/toolpin-lock",
+    "crates/toolpin-audit",
+    "crates/toolpin-http",
+    "crates/toolpin-conformance",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["Akai Tek SI Lab / AKT Tech Publishing"]
+repository = "https://github.com/AktI-Tech/toolpin"
+publish = false
+
+[workspace.dependencies]
+toolpin-canonical = { path = "crates/toolpin-canonical" }
+toolpin-findings = { path = "crates/toolpin-findings" }
+toolpin-lock = { path = "crates/toolpin-lock" }
+toolpin-audit = { path = "crates/toolpin-audit" }
+toolpin-http = { path = "crates/toolpin-http" }
+serde = { version = "1.0.230", features = ["derive"] }
+# arbitrary_precision keeps the exact number token so ints beyond u64 and the
+# int/float distinction survive parsing (Python json does the same).
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "float_roundtrip"] }
+# sha2 0.11.3 needs rustc >= 1.88; the box has 1.85.1, and 0.11.0 is the same API line.
+sha2 = "=0.11.0"
+thiserror = "2.0.24"
+base64 = "0.23.1"
+regex = "1.13.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = true
+codegen-units = 1
