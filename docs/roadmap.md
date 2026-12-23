@@ -47,7 +47,7 @@ weeks. Built by Akai Tek SI Lab.
 Moved to later stages: nightly coverage-guided fuzzing (Stage 3), taint that follows data
 across servers (Stage 4, multi-server mode).
 
-## Stage 3: done on `stage3` branch (unreleased)
+## Stage 3: done, released as 0.4.0
 - **OpenCRE, OWASP ASVS 4.0.3 and CWE references** on every finding in JSON, audit logs,
   SARIF, and text output, with `conformance/references.json` and `toolpin owasp`.
 - **Nightly coverage-guided fuzzing** (`fuzz/fuzz_toolpin.py`, stdlib coverage-guided

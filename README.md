@@ -13,7 +13,7 @@ finding is tagged with OWASP MCP Top 10, Agentic (ASI) Top 10 and LLM Top 10 IDs
 Built by **Akai Tek SI Lab / AKT Tech Publishing**. Apache-2.0. Works fully offline, with no
 model and no cloud service, and needs only one dependency (PyYAML).
 
-> Status: **alpha**. 0.3.0 is on PyPI (see [CHANGELOG.md](CHANGELOG.md)). The screening is
+> Status: **alpha**. 0.4.0 is on PyPI (see [CHANGELOG.md](CHANGELOG.md)). The screening is
 > rule-based and will miss attacks; read [Limitations](#limitations) before relying on it.
 
 ## Quick start
@@ -252,7 +252,7 @@ See [docs/roadmap.md](docs/roadmap.md). Stage 2 (2026-07-28 protocol, interactiv
 confirmation, session taint, prompt and resource pinning, OpenTelemetry export and the FinBot
 adapter) is done on main. Stage 3 (OpenCRE/ASVS/CWE references, nightly fuzzing, Streamable HTTP proxy, Sigstore
 signed lockfiles with provenance & SBOM workflow, and the optional local classifier) is
-complete on the `stage3` branch; Stage 4 (multi-server mode, A2A, OWASP) is next. Once the stages are done, toolpin will be
+released as 0.4.0; Stage 4 (multi-server mode, A2A, OWASP) is next. Once the stages are done, toolpin will be
 rewritten in Rust with the same CLI and file formats ([docs/rust-port.md](docs/rust-port.md));
 the formats are specified in [docs/formats.md](docs/formats.md) and the shared test vectors
 are in [conformance/](conformance/). The security self-review is in

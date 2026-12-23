@@ -6,7 +6,9 @@ versioning.
 
 ## [Unreleased]
 
-Stage 3 of the roadmap (on the `stage3` branch; not yet tagged or published).
+## [0.4.0] - 2026-12-23
+
+Stage 3 of the roadmap.
 
 ### Added
 - **OpenCRE, OWASP ASVS 4.0.3 and CWE references** on every finding: a `references` object
