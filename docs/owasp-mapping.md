@@ -49,6 +49,15 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `relay.unsolicited_response` | MCP06 (Prompt Injection via Contextual Payloads), MCP08 (Lack of Audit and Telemetry) |
 | `relay.timeout` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures), LLM10 (Unbounded Consumption) |
 | `relay.server_exited` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures) |
+| `http` | MCP07 (Insufficient Authentication & Authorization), MCP08 (Lack of Audit and Telemetry) |
+| `http.origin_denied` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `http.host_denied` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `http.protocol_version_invalid` | MCP07 (Insufficient Authentication & Authorization), MCP08 (Lack of Audit and Telemetry) |
+| `http.header_mismatch` | MCP07 (Insufficient Authentication & Authorization), MCP01 (Token Mismanagement & Secret Exposure), MCP08 (Lack of Audit and Telemetry) |
+| `http.token_stripped` | MCP01 (Token Mismanagement & Secret Exposure), MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
+| `http.ssrf_blocked` | MCP05 (Command Injection & Execution), MCP07 (Insufficient Authentication & Authorization), ASI02 (Tool Misuse and Exploitation) |
+| `http.oversized` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures), LLM10 (Unbounded Consumption) |
+| `http.malformed_sse` | MCP08 (Lack of Audit and Telemetry), MCP06 (Prompt Injection via Contextual Payloads) |
 | `audit` | MCP08 (Lack of Audit and Telemetry) |
 | `proxy` | MCP08 (Lack of Audit and Telemetry) |
 
@@ -129,12 +138,21 @@ the family.
 | `relay.unsolicited_response` | [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload | V13.2.6 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
 | `relay.timeout` | - | - | - |
 | `relay.server_exited` | - | - | - |
+| `http.origin_denied` | [316-272](https://www.opencre.org/cre/316-272) Whitelist CORS resources, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V14.5.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `http.host_denied` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `http.protocol_version_invalid` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `http.header_mismatch` | [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V5.1.3 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
+| `http.token_stripped` | [820-421](https://www.opencre.org/cre/820-421) Authenticate HTTP headers added by a trusted proxy or SSO device, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V14.5.4 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials |
+| `http.ssrf_blocked` | [028-728](https://www.opencre.org/cre/028-728) SSRF protection, [657-084](https://www.opencre.org/cre/657-084) (SSRF) When depending on internal server input, use validation sanitization and whitelisting, [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V5.2.6, V12.6.1 | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
+| `http.oversized` | [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes | V12.1.1 | [CWE-770](https://cwe.mitre.org/data/definitions/770.html) Allocation of Resources Without Limits or Throttling |
+| `http.malformed_sse` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing | V13.2.2, V5.1.3 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
 | `audit` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3, V7.3.3 | - |
 | `proxy` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3 | - |
 
 OpenCRE entries used:
 
 - [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection
+- [028-728](https://www.opencre.org/cre/028-728) SSRF protection
 - [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input
 - [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing
 - [148-420](https://www.opencre.org/cre/148-420) Log integrity
@@ -143,15 +161,19 @@ OpenCRE entries used:
 - [220-442](https://www.opencre.org/cre/220-442) Model action privilege minimization
 - [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy
 - [307-507](https://www.opencre.org/cre/307-507) Allow only trusted sources both build time and runtime; therefore perform integrity checks on all resources and code
+- [316-272](https://www.opencre.org/cre/316-272) Whitelist CORS resources
 - [368-633](https://www.opencre.org/cre/368-633) Enforce least privilege
 - [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload
 - [538-446](https://www.opencre.org/cre/538-446) Sanitize unstructured data
+- [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers
 - [630-573](https://www.opencre.org/cre/630-573) Detect and protect against automation abuse
 - [653-242](https://www.opencre.org/cre/653-242) Enforce schema on type/contents of structured data
+- [657-084](https://www.opencre.org/cre/657-084) (SSRF) When depending on internal server input, use validation sanitization and whitelisting
 - [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes
 - [675-168](https://www.opencre.org/cre/675-168) Sanitize filename metadata from untrusted origin if processing is required
 - [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources
 - [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks
+- [820-421](https://www.opencre.org/cre/820-421) Authenticate HTTP headers added by a trusted proxy or SSO device
 - [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling
 
 ASVS 4.0.3 requirements used:
@@ -161,6 +183,7 @@ ASVS 4.0.3 requirements used:
 - V5.1.3: Verify that all input (HTML form fields, REST requests, URL parameters, HTTP headers, cookies, batch files, RSS feeds, etc) is validated using positive validation (allow lists).
 - V5.1.4: Verify that structured data is strongly typed and validated against a defined schema including allowed characters, length and pattern (e.g. credit card numbers, e-mail addresses, telephone numbers, or validating that two related fields are reasonable, such as checking that suburb and zip/postcode match).
 - V5.2.2: Verify that unstructured data is sanitized to enforce safety measures such as allowed characters and length.
+- V5.2.6: Verify that the application protects against SSRF attacks, by validating or sanitizing untrusted data or HTTP file metadata, such as filenames and URL input fields, and uses allow lists of protocols, domains, paths and ports.
 - V7.1.1: Verify that the application does not log credentials or payment details. Session tokens should only be stored in logs in an irreversible, hashed form.
 - V7.1.2: Verify that the application does not log other sensitive data as defined under local privacy laws or relevant security policy.
 - V7.1.3: Verify that the application logs security relevant events including successful and failed authentication events, access control failures, deserialization failures and input validation failures.
@@ -174,6 +197,8 @@ ASVS 4.0.3 requirements used:
 - V13.2.2: Verify that JSON schema validation is in place and verified before accepting input.
 - V13.2.6: Verify that the message headers and payload are trustworthy and not modified in transit. Requiring strong encryption for transport (TLS only) may be sufficient in many cases as it provides both confidentiality and integrity protection. Per-message digital signatures can provide additional assurance on top of the transport protections for high-security applications but bring with them additional complexity and risks to weigh against the benefits.
 - V14.2.4: Verify that third party components come from pre-defined, trusted and continually maintained repositories.
+- V14.5.3: Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header uses a strict allow list of trusted domains and subdomains to match against and does not support the "null" origin.
+- V14.5.4: Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer token, are authenticated by the application.
 
 OpenCRE: https://www.opencre.org/
 ASVS: https://github.com/OWASP/ASVS/tree/v4.0.3_release

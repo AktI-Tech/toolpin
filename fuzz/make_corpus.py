@@ -58,6 +58,30 @@ def seed_payloads() -> dict[str, list[bytes]]:
         "redact": text + server,
         "policy": policies + client,
         "canonical": every,
+        "http-headers": [
+            b"https://evil.example\nget_weather\nsess-1",
+            b"http://127.0.0.1:8787\n=?base64?dG9vbHMvY2FsbA==?=\nsess-2",
+            b"null\n=?base64?!!!?=\n",
+            b"tools/call\n=?base64?5pel5pys6Kqe?=\n2026-07-28",
+            b"127.0.0.1:8787\nfoo\r\nbar\n",
+        ],
+        "http-ssrf": [
+            b"http://169.254.169.254/latest/meta-data/",
+            b"http://[::ffff:127.0.0.1]:8080/mcp",
+            b"http://metadata.google.internal/computeMetadata/v1/",
+            b"https://user:pass@example.com/mcp",
+            b"file:///etc/passwd",
+            b"https://mcp.example.com/mcp",
+            b"100.64.0.1",
+            b"2002:7f00:0001::1",
+        ],
+        "http-sse": [
+            b'event: message\nid: 1\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n',
+            b": keepalive\r\ndata: {not json}\r\n\r\n",
+            b"data: line1\ndata: line2\n\n",
+            b"data: \x00bad\n\n",
+            b"data: " + b"A" * 5000 + b"\n\n",
+        ],
     }
 
 

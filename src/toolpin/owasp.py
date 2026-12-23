@@ -111,6 +111,16 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "relay.unsolicited_response": ("MCP06", "MCP08"),
     "relay.timeout": ("MCP08", "ASI08", "LLM10"),
     "relay.server_exited": ("MCP08", "ASI08"),
+    # Streamable HTTP proxy: Origin/Host/header validation, SSRF, token isolation, SSE framing
+    "http": ("MCP07", "MCP08"),
+    "http.origin_denied": ("MCP07", "ASI03"),
+    "http.host_denied": ("MCP07", "ASI03"),
+    "http.protocol_version_invalid": ("MCP07", "MCP08"),
+    "http.header_mismatch": ("MCP07", "MCP01", "MCP08"),
+    "http.token_stripped": ("MCP01", "MCP07", "ASI03"),
+    "http.ssrf_blocked": ("MCP05", "MCP07", "ASI02"),
+    "http.oversized": ("MCP08", "ASI08", "LLM10"),
+    "http.malformed_sse": ("MCP08", "MCP06"),
     # Audit trail
     "audit": ("MCP08",),
     "proxy": ("MCP08",),

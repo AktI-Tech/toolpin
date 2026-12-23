@@ -24,7 +24,7 @@ def test_every_rule_in_code_has_owasp_ids():
     for py in SRC.glob("*.py"):
         rules |= set(
             re.findall(
-                r'"((?:pin|policy|screen|redact|relay|elicit|server_request)\.[a-z_]+)"',
+                r'"((?:pin|policy|screen|redact|relay|elicit|server_request|http)\.[a-z_]+)"',
                 py.read_text(),
             )
         )

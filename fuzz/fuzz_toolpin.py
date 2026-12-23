@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coverage-guided fuzz harness for toolpin (Atheris / libFuzzer).
 
-One harness, seven targets. The first byte of each input picks the target, the rest is the
+One harness, ten targets. The first byte of each input picks the target, the rest is the
 payload, so one corpus exercises all of them:
 
   0  relay-parse    parse_message(): strict JSON-RPC line parsing
@@ -11,6 +11,9 @@ payload, so one corpus exercises all of them:
   4  redact         secret and PII redaction of text and JSON values
   5  policy         policy loading (JSON/YAML) and tool-call checks
   6  canonical      canonical JSON and hashing
+  7  http-headers   Origin, Host, MCP-Protocol-Version, Mcp-Method/Mcp-Name & token stripping
+  8  http-ssrf      upstream URL and IP SSRF validation (IPv4/IPv6/mapped/metadata/schemes)
+  9  http-sse       SSE framing parser with size limits and UTF-8/NUL validation
 
 Seeds come from conformance/fuzz-seeds.json (see fuzz/make_corpus.py).
 
@@ -32,6 +35,19 @@ sys.path.insert(0, str(ROOT / "src"))
 import yaml  # noqa: E402
 
 from toolpin.canonical import canonical_json, sha256_hex  # noqa: E402
+from toolpin.http_proxy import (  # noqa: E402
+    MalformedSSEError,
+    OversizedError,
+    decode_mcp_header_value,
+    iter_sse_events,
+    strip_client_headers,
+    validate_host,
+    validate_ip,
+    validate_mcp_headers,
+    validate_origin,
+    validate_protocol_version,
+    validate_upstream_url,
+)
 from toolpin.policy import Policy, PolicyError, path_allowed  # noqa: E402
 from toolpin.proxy import Proxy, ProxyConfig, parse_message  # noqa: E402
 from toolpin.redact import Redactor  # noqa: E402
@@ -50,6 +66,9 @@ TARGETS = (
     "redact",
     "policy",
     "canonical",
+    "http-headers",
+    "http-ssrf",
+    "http-sse",
 )
 SECRET = "AKIA" + "IOSFODNN7EXAMPLE"  # public AWS documentation example, split
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9])" + SECRET + r"(?![A-Za-z0-9])")
@@ -205,6 +224,66 @@ def t_canonical(data: bytes) -> None:
     assert sha256_hex(msg) == sha256_hex(again)
 
 
+def t_http_headers(data: bytes) -> None:
+    text = data.decode("utf-8", errors="replace")
+    parts = text.split("\n")
+    v0 = parts[0] if parts else ""
+    v1 = parts[1] if len(parts) > 1 else ""
+    v2 = parts[2] if len(parts) > 2 else ""
+    decode_mcp_header_value(v0)
+    for f in (
+        validate_origin(v0, None, require_origin=True),
+        validate_origin(v0, {"https://allowed.example"}, require_origin=False),
+        validate_host(v0, None, "127.0.0.1", 8787),
+        validate_protocol_version(v0, strict=True),
+    ):
+        if f is not None:
+            check_findings([f])
+    auth_marker = "toolpin-fuzz-client-hdr-marker"
+    headers = {
+        "Mcp-Method": v0,
+        "Mcp-Name": v1,
+        "Authorization": f"Bearer {auth_marker}",
+        "Cookie": f"sid={auth_marker}",
+        "X-Custom-Token": auth_marker,
+        "Mcp-Session-Id": v2,
+    }
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": v1}}
+    f_hdr = validate_mcp_headers(headers, body, strict=True)
+    if f_hdr is not None:
+        check_findings([f_hdr])
+    fwd, findings = strip_client_headers(headers)
+    check_findings(findings)
+    for k, v in fwd.items():
+        if auth_marker not in text:
+            assert auth_marker not in v, (k, v)
+        assert k.lower() not in ("authorization", "cookie", "x-custom-token"), k
+    for f in findings:
+        assert auth_marker not in f.message and auth_marker not in f.evidence, f
+
+
+def t_http_ssrf(data: bytes) -> None:
+    text = data.decode("utf-8", errors="replace")
+    validate_ip(text, allow_private=False)
+    validate_ip(text, allow_private=True)
+    parsed, err = validate_upstream_url(text, allow_private=False)
+    if parsed is not None:
+        assert err is None
+        assert parsed.scheme in ("http", "https")
+        assert parsed.host not in ("localhost", "127.0.0.1", "::1", "169.254.169.254")
+        assert parsed.host != "metadata.google.internal"
+    validate_upstream_url(text, allow_private=True)
+
+
+def t_http_sse(data: bytes) -> None:
+    try:
+        for ev in iter_sse_events(io.BytesIO(data), max_event_bytes=4096, max_stream_bytes=16384):
+            assert isinstance(ev.data, str)
+            assert "\x00" not in ev.data
+    except (MalformedSSEError, OversizedError):
+        pass
+
+
 FUNCS = (
     t_relay_parse,
     t_relay_client,
@@ -213,6 +292,9 @@ FUNCS = (
     t_redact,
     t_policy,
     t_canonical,
+    t_http_headers,
+    t_http_ssrf,
+    t_http_sse,
 )
 
 

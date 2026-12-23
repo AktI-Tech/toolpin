@@ -113,7 +113,11 @@ def test_audit_records_match_schema(tmp_path):
 def test_audit_schema_lists_every_event_the_code_emits():
     schema = json.loads((SCHEMAS / "audit-record.v1.schema.json").read_text())
     listed = set(schema["properties"]["event"]["enum"])
-    src = (ROOT / "src" / "toolpin" / "proxy.py").read_text()
+    src = (
+        (ROOT / "src" / "toolpin" / "proxy.py").read_text()
+        + "\n"
+        + (ROOT / "src" / "toolpin" / "http_proxy.py").read_text()
+    )
     emitted = set(re.findall(r'_event\(\s*"([a-z_]+)"', src))
     emitted |= {m for m in re.findall(r'self\._on_server_hello\(result, "([a-z_]+)"', src)}
     assert emitted <= listed, emitted - listed

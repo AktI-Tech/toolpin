@@ -28,7 +28,7 @@ NO_WEAKNESS = {"relay.timeout", "relay.server_exited"}
 
 def emitted_rules() -> set[str]:
     rules: set[str] = set()
-    fam = "pin|policy|screen|redact|relay|elicit|server_request|confirm|taint|exfil|sampling"
+    fam = "pin|policy|screen|redact|relay|elicit|server_request|confirm|taint|exfil|sampling|http"
     pat = r'"((?:' + fam + r')\.[a-z_]+)"'
     for py in SRC.glob("*.py"):
         rules |= set(re.findall(pat, py.read_text()))

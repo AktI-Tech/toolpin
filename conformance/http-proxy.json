@@ -1,0 +1,385 @@
+{
+  "schema": "toolpin-conformance-http-proxy/1",
+  "description": "Language-neutral conformance vectors for the Streamable HTTP MCP proxy (Origin, Host, MCP headers with Base64 sentinel, credential stripping, SSRF URL/IP checks, SSE framing).",
+  "origin_cases": [
+    {
+      "id": "absent-optional",
+      "origin": null,
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": null
+    },
+    {
+      "id": "absent-required",
+      "origin": null,
+      "allowed": [],
+      "require_origin": true,
+      "expect_rule": "http.origin_denied"
+    },
+    {
+      "id": "loopback-ipv4",
+      "origin": "http://127.0.0.1:3000",
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": null
+    },
+    {
+      "id": "loopback-localhost",
+      "origin": "http://localhost:8787",
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": null
+    },
+    {
+      "id": "loopback-ipv6",
+      "origin": "http://[::1]:8787",
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": null
+    },
+    {
+      "id": "null-origin-denied",
+      "origin": "null",
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": "http.origin_denied"
+    },
+    {
+      "id": "external-denied-default",
+      "origin": "https://evil.example",
+      "allowed": [],
+      "require_origin": false,
+      "expect_rule": "http.origin_denied"
+    },
+    {
+      "id": "allowlist-match",
+      "origin": "https://app.example.com:443",
+      "allowed": [
+        "https://app.example.com"
+      ],
+      "require_origin": true,
+      "expect_rule": null
+    },
+    {
+      "id": "allowlist-mismatch",
+      "origin": "https://evil.example.com",
+      "allowed": [
+        "https://app.example.com"
+      ],
+      "require_origin": true,
+      "expect_rule": "http.origin_denied"
+    }
+  ],
+  "host_cases": [
+    {
+      "id": "missing-host",
+      "host": null,
+      "allowed": [],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": "http.host_denied"
+    },
+    {
+      "id": "loopback-match",
+      "host": "127.0.0.1:8787",
+      "allowed": [],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": null
+    },
+    {
+      "id": "localhost-match",
+      "host": "localhost:8787",
+      "allowed": [],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": null
+    },
+    {
+      "id": "rebinding-evil-host",
+      "host": "attacker.example:8787",
+      "allowed": [],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": "http.host_denied"
+    },
+    {
+      "id": "wrong-port",
+      "host": "127.0.0.1:9999",
+      "allowed": [],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": "http.host_denied"
+    },
+    {
+      "id": "explicit-allow-host",
+      "host": "mcp.internal:8787",
+      "allowed": [
+        "mcp.internal:8787"
+      ],
+      "bind_host": "127.0.0.1",
+      "bind_port": 8787,
+      "expect_rule": null
+    }
+  ],
+  "protocol_version_cases": [
+    {
+      "id": "absent-non-strict",
+      "version": null,
+      "strict": false,
+      "expect_rule": null
+    },
+    {
+      "id": "absent-strict",
+      "version": null,
+      "strict": true,
+      "expect_rule": "http.protocol_version_invalid"
+    },
+    {
+      "id": "valid-2025",
+      "version": "2025-11-25",
+      "strict": true,
+      "expect_rule": null
+    },
+    {
+      "id": "valid-2026-draft",
+      "version": "2026-07-28",
+      "strict": true,
+      "expect_rule": null
+    },
+    {
+      "id": "invalid-garbage",
+      "version": "not-a-version",
+      "strict": false,
+      "expect_rule": "http.protocol_version_invalid"
+    },
+    {
+      "id": "invalid-crlf",
+      "version": "2025-11-25\r\nX-Injected: 1",
+      "strict": false,
+      "expect_rule": "http.protocol_version_invalid"
+    }
+  ],
+  "mcp_header_cases": [
+    {
+      "id": "matching-tools-call",
+      "headers": {
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "get_weather"
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "strict": true,
+      "expect_rule": null
+    },
+    {
+      "id": "mismatch-method",
+      "headers": {
+        "Mcp-Method": "tools/list",
+        "Mcp-Name": "get_weather"
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "strict": false,
+      "expect_rule": "http.header_mismatch"
+    },
+    {
+      "id": "mismatch-name",
+      "headers": {
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "safe_tool"
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "run_shell",
+          "arguments": {}
+        }
+      },
+      "strict": false,
+      "expect_rule": "http.header_mismatch"
+    },
+    {
+      "id": "base64-sentinel-utf8-resource",
+      "headers": {
+        "Mcp-Method": "resources/read",
+        "Mcp-Name": "=?base64?ZmlsZTovLy9ub3Rlcy/ml6XmnKzoqp4udHh0?="
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "resources/read",
+        "params": {
+          "uri": "file:///notes/日本語.txt"
+        }
+      },
+      "strict": true,
+      "expect_rule": null
+    },
+    {
+      "id": "base64-sentinel-invalid",
+      "headers": {
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "=?base64?!!!not-b64!!!?="
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "x"
+        }
+      },
+      "strict": false,
+      "expect_rule": "http.header_mismatch"
+    },
+    {
+      "id": "strict-missing-headers",
+      "headers": {},
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather"
+        }
+      },
+      "strict": true,
+      "expect_rule": "http.header_mismatch"
+    }
+  ],
+  "ssrf_ip_cases": [
+    {
+      "id": "public-v4",
+      "ip": "93.184.216.34",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "loopback-v4",
+      "ip": "127.0.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "aws-metadata-v4",
+      "ip": "169.254.169.254",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "rfc1918-10",
+      "ip": "10.0.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "cgnat-100-64",
+      "ip": "100.64.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "loopback-v6",
+      "ip": "::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "ipv4-mapped-loopback",
+      "ip": "::ffff:127.0.0.1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "ipv4-mapped-metadata",
+      "ip": "::ffff:169.254.169.254",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "6to4-loopback",
+      "ip": "2002:7f00:0001::1",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "teredo-private",
+      "ip": "2001:0000:4136:e378:8000:63bf:f5ff:fffe",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "aws-metadata-v6",
+      "ip": "fd00:ec2::254",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "allow-private-loopback",
+      "ip": "127.0.0.1",
+      "allow_private": true,
+      "blocked": false
+    }
+  ],
+  "ssrf_url_cases": [
+    {
+      "id": "https-public",
+      "url": "https://mcp.example.com/mcp",
+      "allow_private": false,
+      "blocked": false
+    },
+    {
+      "id": "file-scheme",
+      "url": "file:///etc/passwd",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "gopher-scheme",
+      "url": "gopher://127.0.0.1:6379/",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "userinfo-creds",
+      "url": "https://user:pass@mcp.example.com/mcp",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "gcp-metadata-host",
+      "url": "http://metadata.google.internal/computeMetadata/v1/",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "localhost-blocked",
+      "url": "http://localhost:8080/mcp",
+      "allow_private": false,
+      "blocked": true
+    },
+    {
+      "id": "localhost-allowed-opt-in",
+      "url": "http://localhost:8080/mcp",
+      "allow_private": true,
+      "blocked": false
+    }
+  ]
+}

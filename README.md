@@ -5,7 +5,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/AktI-Tech/toolpin/badge)](https://scorecard.dev/viewer/?uri=github.com/AktI-Tech/toolpin)
 
 **A local-first security proxy for MCP servers.** toolpin sits between your MCP client and
-any stdio MCP server. It pins tool definitions so a server can't silently change them, applies
+any stdio or Streamable HTTP MCP server (see [docs/http-proxy.md](docs/http-proxy.md)). It pins tool definitions so a server can't silently change them, applies
 least-privilege rules to tool calls, screens tool descriptions and results for prompt
 injection, redacts secrets and personal data, and writes a tamper-evident audit log. Every
 finding is tagged with OWASP MCP Top 10, Agentic (ASI) Top 10 and LLM Top 10 IDs.

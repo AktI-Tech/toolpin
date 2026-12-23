@@ -10,6 +10,17 @@ from pathlib import Path
 
 from toolpin import __version__, audit, otel, owasp, references
 from toolpin.findings import Finding, at_least
+from toolpin.http_proxy import (
+    DEFAULT_LISTEN,
+    DEFAULT_MAX_REQUEST_BYTES,
+    DEFAULT_MAX_RESPONSE_BYTES,
+    DEFAULT_MAX_SSE_BYTES,
+    DEFAULT_UPSTREAM_TIMEOUT,
+    HttpProxyConfig,
+    HttpProxyError,
+    HttpProxyServer,
+    parse_listen,
+)
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_all
 from toolpin.policy import Policy, PolicyError
@@ -92,6 +103,72 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     return proxy.run()
+
+
+def cmd_http(args: argparse.Namespace, _command: list[str]) -> int:
+    lock = None
+    lock_path = args.lock or (DEFAULT_LOCK if Path(DEFAULT_LOCK).exists() else None)
+    if args.no_lock:
+        lock_path = None
+    if lock_path:
+        lock = read_lock(lock_path)
+    elif args.require_lock:
+        print("error: --require-lock given but no lockfile found", file=sys.stderr)
+        return 2
+    else:
+        print(
+            "[toolpin] no lockfile: tool pinning is OFF (run 'toolpin lock -- <server>')",
+            file=sys.stderr,
+        )
+    policy = Policy.load(args.policy)
+    for w in policy.warnings:
+        print(f"[toolpin] policy warning: {w}", file=sys.stderr)
+    confirmed = set(args.confirm or [])
+    confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
+    policy.confirmed_tools = confirmed
+    try:
+        listen_host, listen_port = parse_listen(args.listen)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    proxy_cfg = ProxyConfig(
+        command=["http", args.upstream],
+        policy=policy,
+        lock=lock,
+        audit_path=args.audit,
+        verbose=args.verbose,
+        max_message_bytes=args.max_response_bytes,
+        peer_tools=_peer_tools(args.peer_lock),
+    )
+    http_cfg = HttpProxyConfig(
+        upstream_url=args.upstream,
+        listen_host=listen_host,
+        listen_port=listen_port,
+        allow_non_loopback=args.allow_non_loopback,
+        allow_private_upstream=args.allow_private_upstream,
+        allowed_origins=set(args.allow_origin or []),
+        require_origin=args.require_origin,
+        allowed_hosts=set(args.allow_host or []),
+        strict_headers=args.strict_headers,
+        upstream_auth_env=args.upstream_auth_env,
+        max_redirects=args.follow_redirects,
+        max_request_bytes=args.max_request_bytes,
+        max_response_bytes=args.max_response_bytes,
+        max_sse_bytes=args.max_sse_bytes,
+        upstream_timeout=args.upstream_timeout,
+        proxy=proxy_cfg,
+    )
+    try:
+        srv = HttpProxyServer(http_cfg)
+        srv.relay.tel = otel.from_config(args.otel, args.otel_file, srv.relay.session_id)
+    except (ValueError, HttpProxyError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(
+        f"[toolpin] listening on http://{srv.listen_host}:{srv.listen_port} -> {args.upstream}",
+        file=sys.stderr,
+    )
+    return srv.serve_forever()
 
 
 def _peer_tools(paths: list[str] | None) -> dict[str, str]:
@@ -304,6 +381,115 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
+
+    hp = sub.add_parser(
+        "http",
+        help="proxy a Streamable HTTP MCP server: toolpin http --upstream URL [opts]",
+    )
+    hp.add_argument("--upstream", required=True, help="upstream MCP HTTP(S) endpoint URL")
+    hp.add_argument(
+        "--listen",
+        default=DEFAULT_LISTEN,
+        help=f"local listen address HOST:PORT (default {DEFAULT_LISTEN})",
+    )
+    hp.add_argument(
+        "--allow-non-loopback",
+        action="store_true",
+        help="allow binding to a non-loopback address (off by default)",
+    )
+    hp.add_argument(
+        "--allow-private-upstream",
+        action="store_true",
+        help="allow connecting to loopback/private/link-local upstream IPs (off by default)",
+    )
+    hp.add_argument(
+        "--allow-origin",
+        action="append",
+        metavar="ORIGIN",
+        help="allowed Origin header value (repeatable; default: loopback origins only)",
+    )
+    hp.add_argument(
+        "--require-origin",
+        action="store_true",
+        help="reject requests without an Origin header (HTTP 403)",
+    )
+    hp.add_argument(
+        "--allow-host",
+        action="append",
+        metavar="HOST",
+        help="allowed Host header value (repeatable; default: listen interface)",
+    )
+    hp.add_argument(
+        "--strict-headers",
+        action="store_true",
+        help="require MCP-Protocol-Version, Mcp-Method and Mcp-Name on POST requests (-32020)",
+    )
+    hp.add_argument(
+        "--upstream-auth-env",
+        metavar="VAR",
+        help="environment variable holding an upstream Authorization credential "
+        "(client tokens are never forwarded; value is never logged)",
+    )
+    hp.add_argument(
+        "--follow-redirects",
+        type=int,
+        default=0,
+        metavar="N",
+        help="maximum upstream redirects to follow (default 0 = disabled; each hop SSRF-checked)",
+    )
+    hp.add_argument(
+        "--max-request-bytes",
+        type=int,
+        default=DEFAULT_MAX_REQUEST_BYTES,
+        help="reject HTTP request bodies larger than this (default 4 MiB)",
+    )
+    hp.add_argument(
+        "--max-response-bytes",
+        type=int,
+        default=DEFAULT_MAX_RESPONSE_BYTES,
+        help="reject upstream JSON responses larger than this (default 16 MiB)",
+    )
+    hp.add_argument(
+        "--max-sse-bytes",
+        type=int,
+        default=DEFAULT_MAX_SSE_BYTES,
+        help="abort upstream SSE streams larger than this (default 64 MiB)",
+    )
+    hp.add_argument(
+        "--upstream-timeout",
+        type=float,
+        default=DEFAULT_UPSTREAM_TIMEOUT,
+        metavar="SECONDS",
+        help=f"upstream connect/read timeout in seconds (default {DEFAULT_UPSTREAM_TIMEOUT})",
+    )
+    hp.add_argument("--lock", help="lockfile (default: ./toolpin.lock if present)")
+    hp.add_argument("--no-lock", action="store_true", help="disable tool pinning")
+    hp.add_argument(
+        "--require-lock", action="store_true", help="refuse to start without a lockfile"
+    )
+    hp.add_argument("--policy", help="YAML policy file")
+    hp.add_argument("--audit", help="append hash-chained JSONL audit log here")
+    hp.add_argument(
+        "--confirm",
+        action="append",
+        metavar="TOOL",
+        help="pre-approve a tool marked 'confirm: true' (repeatable)",
+    )
+    hp.add_argument(
+        "--peer-lock",
+        action="append",
+        metavar="LOCK",
+        help="lockfile of another server for tool shadowing checks (repeatable)",
+    )
+    hp.add_argument(
+        "--otel",
+        choices=list(otel.MODES),
+        default=None,
+        help="OpenTelemetry export: off (default), file or otlp; env TOOLPIN_OTEL",
+    )
+    hp.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
+    hp.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
+    hp.set_defaults(func=cmd_http)
 
     lk = sub.add_parser("lock", help="pin the server's current tool definitions")
     server_opts(lk)

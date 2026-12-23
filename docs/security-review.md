@@ -85,3 +85,27 @@ legacy client without elicitation cannot confirm, so it gets refusals.
 - Batches: MCP removed JSON-RPC batching in 2025-06-18. toolpin still splits batches and checks
   each item; a future release may reject batches outright.
 - Independent review: needs a person at AKT and, later, OWASP reviewers.
+
+
+## Streamable HTTP proxy review (Stage 3)
+
+`toolpin http` reuses `Proxy` via thread-local capture buffers (`_HttpRelay`) rather than
+duplicating pinning, policy, screening, redaction or taint checks. Transport-layer threats
+addressed:
+
+- **DNS rebinding & CSRF:** loopback-only bind by default (`--allow-non-loopback` opt-in);
+  strict `Host` and `Origin` validation (`403`; `null` origin always rejected).
+- **Header/body smuggling:** `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` (with
+  `=?base64?...?=` decoding) are verified against the JSON-RPC body; mismatches return HTTP
+  `400` with JSON-RPC `-32020` (`HeaderMismatch`).
+- **Confused deputy / credential forwarding:** client `Authorization`, `Cookie`,
+  `Proxy-Authorization`, API-key and `*-Token`/`*-Secret` headers are stripped before
+  forwarding upstream and never logged; optional upstream credentials come from a separate
+  `--upstream-auth-env` variable and are stripped on cross-origin redirects.
+- **SSRF & DNS rebinding on upstream:** DNS is resolved once, every returned IP is validated
+  (blocking loopback, RFC 1918, CGNAT, link-local/cloud metadata, IPv4-mapped IPv6, 6to4 and
+  Teredo), and the socket connects directly to the pinned IP with proper `Host` and TLS SNI.
+  Redirects are disabled by default (`--follow-redirects 0`) and re-validated hop-by-hop when
+  enabled.
+- **Resource exhaustion & SSE smuggling:** bounded request, JSON response and SSE stream/event
+  sizes; malformed UTF-8, NUL bytes or invalid JSON-RPC in SSE abort fail-closed.

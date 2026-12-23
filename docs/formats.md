@@ -93,3 +93,12 @@ result has `properties.references`.
 The references for each rule key are in `conformance/references.json`. Look up a finding by
 trying `<rule>@<location>`, `<family>@<location>`, `<rule>` and `<family>` in that order
 (family = the rule ID before the first dot) and taking the first key that exists.
+
+
+## Streamable HTTP audit event and conformance vectors (Stage 3)
+
+`toolpin http` emits `http_request` records in `schemas/audit-record.v1.schema.json`
+(alongside all existing stdio relay events). Each record records `method`, `path`, `status`,
+`decision` and any `http.*` findings, never credential values. Language-neutral conformance
+vectors for Origin/Host/MCP header validation (including Base64 sentinel decoding), SSRF
+URL/IP checks and SSE framing live in `conformance/http-proxy.json`.

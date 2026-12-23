@@ -31,6 +31,7 @@ SOURCES = {
 
 OPENCRE: dict[str, str] = {
     "012-625": "Indirect prompt injection",
+    "028-728": "SSRF protection",
     "031-447": "Whitelist all external (HTTP) input",
     "146-706": "Enforce JSON schema before processing",
     "148-420": "Log integrity",
@@ -42,15 +43,22 @@ OPENCRE: dict[str, str] = {
         "Allow only trusted sources both build time and runtime; therefore perform "
         "integrity checks on all resources and code"
     ),
+    "316-272": "Whitelist CORS resources",
     "368-633": "Enforce least privilege",
     "426-842": "Verify the authenticity of both headers and payload",
     "538-446": "Sanitize unstructured data",
+    "541-441": "Validate HTTP request headers",
     "630-573": "Detect and protect against automation abuse",
     "653-242": "Enforce schema on type/contents of structured data",
+    "657-084": (
+        "(SSRF) When depending on internal server input, use validation sanitization and "
+        "whitelisting"
+    ),
     "660-052": "Validate max input/file sizes",
     "675-168": "Sanitize filename metadata from untrusted origin if processing is required",
     "715-223": "Ensure trusted origin of third party resources",
     "814-322": "Whitelist data sources and sinks",
+    "820-421": "Authenticate HTTP headers added by a trusted proxy or SSO device",
     "843-475": "Prompt injection I/O handling",
 }
 
@@ -76,6 +84,11 @@ ASVS: dict[str, str] = {
     "V5.2.2": (
         "Verify that unstructured data is sanitized to enforce safety measures such as allowed "
         "characters and length."
+    ),
+    "V5.2.6": (
+        "Verify that the application protects against SSRF attacks, by validating or sanitizing "
+        "untrusted data or HTTP file metadata, such as filenames and URL input fields, and uses "
+        "allow lists of protocols, domains, paths and ports."
     ),
     "V7.1.1": (
         "Verify that the application does not log credentials or payment details. Session "
@@ -135,6 +148,15 @@ ASVS: dict[str, str] = {
         "Verify that third party components come from pre-defined, trusted and continually "
         "maintained repositories."
     ),
+    "V14.5.3": (
+        "Verify that the Cross-Origin Resource Sharing (CORS) Access-Control-Allow-Origin header "
+        "uses a strict allow list of trusted domains and subdomains to match against and does not "
+        'support the "null" origin.'
+    ),
+    "V14.5.4": (
+        "Verify that HTTP headers added by a trusted proxy or SSO devices, such as a bearer "
+        "token, are authenticated by the application."
+    ),
 }
 
 CWE: dict[str, str] = {
@@ -145,9 +167,11 @@ CWE: dict[str, str] = {
     "CWE-201": "Insertion of Sensitive Information Into Sent Data",
     "CWE-285": "Improper Authorization",
     "CWE-345": "Insufficient Verification of Data Authenticity",
+    "CWE-346": "Origin Validation Error",
     "CWE-353": "Missing Support for Integrity Check",
     "CWE-359": "Exposure of Private Personal Information to an Unauthorized Actor",
     "CWE-400": "Uncontrolled Resource Consumption",
+    "CWE-522": "Insufficiently Protected Credentials",
     "CWE-532": "Insertion of Sensitive Information into Log File",
     "CWE-770": "Allocation of Resources Without Limits or Throttling",
     "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
@@ -255,6 +279,15 @@ REFERENCES: dict[str, Ref] = {
     # Timeouts and server exits are availability events, not a weakness class of their own.
     "relay.timeout": ((), (), ()),
     "relay.server_exited": ((), (), ()),
+    # Streamable HTTP proxy: Origin/Host/header validation, SSRF, token isolation, SSE framing
+    "http.origin_denied": (("316-272", "541-441"), ("V14.5.3",), ("CWE-346",)),
+    "http.host_denied": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
+    "http.protocol_version_invalid": (("541-441", "031-447"), ("V5.1.3",), ("CWE-20",)),
+    "http.header_mismatch": (("426-842", "541-441"), ("V5.1.3",), ("CWE-345",)),
+    "http.token_stripped": (("820-421", "227-045"), ("V14.5.4",), ("CWE-522",)),
+    "http.ssrf_blocked": (("028-728", "657-084", "814-322"), ("V5.2.6", "V12.6.1"), ("CWE-918",)),
+    "http.oversized": (("660-052",), ("V12.1.1",), ("CWE-770",)),
+    "http.malformed_sse": (("146-706",), ("V13.2.2", "V5.1.3"), ("CWE-20",)),
     # Audit trail
     "audit": (("148-420", "184-284"), ("V7.1.3", "V7.3.3"), ()),
     "proxy": (("184-284",), ("V7.1.3",), ()),
