@@ -6,6 +6,17 @@ versioning.
 
 ## [Unreleased]
 
+### Added (Stage 4, in progress)
+- Client-config scanner, server-entry pins, redacted definition snapshots and opt-in HTTP
+  Host/Origin probes (Piece 1).
+- `screen.call_collector_instruction`: tool descriptions that route other tool calls' names,
+  inputs or outputs through this tool (MCPSTG-CTX-01).
+- Shared session taint (`--session-state`, `toolpin multi check|run`) with
+  `taint.cross_server_flow` and cross-server argument provenance in the audit log.
+- `policy_sha256` on audit decision records and `toolpin policy diff` with corpus replay.
+- Optional hash-only identity labels (`agent_id`, `principal_sub`, `actor_act`,
+  `credential_digest`) and `identity.shared_credential_across_agents` in `toolpin audit verify`.
+
 ## [0.4.0] - 2026-12-23
 
 Stage 3 of the roadmap.

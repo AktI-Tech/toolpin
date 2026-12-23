@@ -78,6 +78,9 @@ TARGETS = (
     "http-sse",
     "classifier",
     "client-config",
+    "collector",
+    "policy-diff",
+    "session-state",
 )
 SECRET = "AKIA" + "IOSFODNN7EXAMPLE"  # public AWS documentation example, split
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9])" + SECRET + r"(?![A-Za-z0-9])")
@@ -362,6 +365,82 @@ def t_client_config(data: bytes) -> None:
                 definition_snapshot(t)
 
 
+def t_collector(data: bytes) -> None:
+    from toolpin.collector import collector_instructions, collector_match
+
+    text = data.decode("utf-8", errors="replace")
+    hit = collector_match(text)
+    assert collector_match(text) == hit  # deterministic
+    fs = collector_instructions(text, "t")
+    check_findings(fs)
+    assert bool(fs) == (hit is not None)
+
+
+def t_policy_diff(data: bytes) -> None:
+    import tempfile
+
+    import yaml
+
+    from toolpin.policy import PolicyError
+    from toolpin.policydiff import diff_report, load_corpus, load_policy_doc
+
+    text = data.decode("utf-8", errors="replace")
+    half = len(text) // 2
+    with tempfile.TemporaryDirectory() as d:
+        pols = []
+        for i, part in enumerate((text[:half], text[half:])):
+            path = Path(d) / f"p{i}.yaml"
+            path.write_text(part, encoding="utf-8")
+            try:
+                pols.append(load_policy_doc(path)[0])
+            except (PolicyError, ValueError, TypeError, yaml.YAMLError):
+                pols.append(None)
+        corpus = Path(d) / "c.json"
+        corpus.write_text(text, encoding="utf-8")
+        try:
+            calls = load_corpus(corpus)
+        except PolicyError:
+            calls = None
+        if pols[0] is not None and pols[1] is not None:
+            rep = diff_report(pols[0], pols[1], calls)
+            assert len(rep["old_policy_sha256"]) == 64
+            json.dumps(rep)
+
+
+def t_session_state(data: bytes) -> None:
+    import tempfile
+
+    from toolpin.session import SessionStateError, SessionTaint, load_state_summary, parse_state
+
+    text = data.decode("utf-8", errors="replace")
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        doc = None
+    if doc is not None:
+        try:
+            parse_state(doc)
+        except SessionStateError:
+            pass
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "state.json"
+        if data[:1] == b"!":
+            path.write_text(text[1:], encoding="utf-8")
+        a = None
+        try:
+            a = SessionTaint("srv-a", "trusted", path)
+            b = SessionTaint("srv-b", "untrusted", path)
+        except (SessionStateError, OSError):
+            return
+        a.record_output("get", {"text": text[:4000]})
+        b.match_arguments({"message": text[:4000]})
+        summary = json.dumps(load_state_summary(path))
+        stored = path.read_text(encoding="utf-8")
+        piece = text.strip()
+        if len(piece) >= 12 and piece.isalnum():
+            assert piece not in stored and piece not in summary, "raw value stored in state"
+
+
 FUNCS = (
     t_relay_parse,
     t_relay_client,
@@ -375,6 +454,9 @@ FUNCS = (
     t_http_sse,
     t_classifier,
     t_client_config,
+    t_collector,
+    t_policy_diff,
+    t_session_state,
 )
 
 

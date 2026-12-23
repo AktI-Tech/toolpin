@@ -322,6 +322,46 @@
           ]
         }
       }
+    },
+    "cross_server": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Stage 4 cross-server flow control. Only active when the proxy shares session state (--session-state or 'toolpin multi run').",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "off",
+            "flag",
+            "confirm",
+            "deny",
+            false
+          ],
+          "description": "action when a call's arguments carry data returned by another server; unset = confirm when the flow goes to a lower-trust server or an egress sink. Setting it explicitly applies it to every cross-server flow."
+        },
+        "trust": {
+          "enum": [
+            "trusted",
+            "internal",
+            "untrusted"
+          ],
+          "default": "untrusted",
+          "description": "this server's trust tier (trusted > internal > untrusted)"
+        },
+        "servers": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "trusted",
+              "internal",
+              "untrusted"
+            ]
+          },
+          "description": "trust tiers of the other servers in the session, by server id; unlisted servers are untrusted"
+        }
+      }
     }
   }
 }

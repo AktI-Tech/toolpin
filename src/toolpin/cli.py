@@ -10,6 +10,7 @@ from pathlib import Path
 
 from toolpin import __version__, audit, otel, owasp, references
 from toolpin.classifier import CLASSIFIER_MODES, ClassifierError, build_classifier
+from toolpin.collector import collector_instructions
 from toolpin.findings import Finding, at_least
 from toolpin.http_proxy import (
     DEFAULT_LISTEN,
@@ -22,8 +23,16 @@ from toolpin.http_proxy import (
     HttpProxyServer,
     parse_listen,
 )
+from toolpin.identity import IdentityError, read_records, shared_credential_findings
 from toolpin.lockfile import approve, build_lock, compare, read_lock, write_lock
 from toolpin.mcpclient import MCPError, fetch_all
+from toolpin.multicli import (
+    add_session_opts,
+    build_identity,
+    build_session,
+    cmd_multi,
+    cmd_policy,
+)
 from toolpin.policy import Policy, PolicyError
 from toolpin.provenance import compare_provenance, extract_provenance
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
@@ -31,6 +40,7 @@ from toolpin.sarif import write_sarif
 from toolpin.scancli import cmd_scan_configs, is_config_scan
 from toolpin.scanner import schema_hygiene
 from toolpin.screen import Screener, cross_server_refs, sensitive_params
+from toolpin.session import SessionStateError
 from toolpin.signing import (
     SigningError,
     SigningUnavailableError,
@@ -186,6 +196,12 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     confirmed |= {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
     policy.confirmed_tools = confirmed
     _apply_classifier_args(policy, args)
+    try:
+        session = build_session(args, policy, lock_path, lock)
+        identity = build_identity(args)
+    except (SessionStateError, IdentityError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     cfg = ProxyConfig(
         command=command,
         policy=policy,
@@ -195,6 +211,8 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         max_message_bytes=args.max_message_bytes,
         peer_tools=_peer_tools(args.peer_lock),
         request_timeout=args.request_timeout,
+        session=session,
+        identity=identity,
     )
     proxy = Proxy(cfg)
     try:
@@ -240,6 +258,12 @@ def cmd_http(args: argparse.Namespace, _command: list[str]) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    try:
+        session = build_session(args, policy, lock_path, lock)
+        identity = build_identity(args)
+    except (SessionStateError, IdentityError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     proxy_cfg = ProxyConfig(
         command=["http", args.upstream],
         policy=policy,
@@ -248,6 +272,8 @@ def cmd_http(args: argparse.Namespace, _command: list[str]) -> int:
         verbose=args.verbose,
         max_message_bytes=args.max_response_bytes,
         peer_tools=_peer_tools(args.peer_lock),
+        session=session,
+        identity=identity,
     )
     http_cfg = HttpProxyConfig(
         upstream_url=args.upstream,
@@ -313,6 +339,7 @@ def cmd_lock(args: argparse.Namespace, command: list[str]) -> int:
     scr = Screener()
     for t in tools:
         fs += scr.screen(_tool_text(t), "description", t.get("name"))
+        fs += collector_instructions(_tool_text(t), t.get("name"))
     flagged = at_least(fs, "medium")
     if flagged:
         print(
@@ -523,6 +550,7 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
         name = t.get("name")
         fs += scr.screen(_tool_text(t), "description", name)
         fs += sensitive_params(t)
+        fs += collector_instructions(_tool_text(t), name)
         fs += cross_server_refs(_tool_text(t), peers, name)
         if name in peers:
             fs.append(
@@ -551,6 +579,12 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
 
 def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
     ok, _n, msg = audit.verify(args.log)
+    identity_findings: list[Finding] = []
+    if ok and args.action == "verify":
+        try:
+            identity_findings = shared_credential_findings(read_records(args.log))
+        except (OSError, UnicodeDecodeError):
+            identity_findings = []
     if ok and args.expect_head:
         head = msg.rsplit(" ", 1)[-1]
         if head != args.expect_head.strip().lower():
@@ -563,7 +597,65 @@ def cmd_audit(args: argparse.Namespace, _command: list[str]) -> int:
         print(msg.rsplit(" ", 1)[-1] if ok else msg)
     else:
         print(msg)
+        for f in identity_findings:
+            print(f"[{f.severity}] {f.rule}: {f.message} ({', '.join(f.owasp)}){_refs(f)}")
+    if ok and identity_findings and getattr(args, "fail_on_shared_credential", False):
+        return 1
     return 0 if ok else 1
+
+
+def run_proxy_for_multi(
+    *,
+    command: list[str],
+    policy_path: str | None,
+    lock_path: str | None,
+    audit_path: str | None,
+    session_state: str,
+    server_id: str,
+    server_trust: str,
+    peer_locks: list[str],
+    verbose: bool,
+    identity_args: argparse.Namespace,
+) -> int:
+    """'toolpin multi run': one stdio proxy of a multi-server session."""
+    from toolpin.session import SessionTaint
+
+    lock = None
+    if lock_path:
+        if not Path(lock_path).exists():
+            print(f"error: lockfile {lock_path} not found", file=sys.stderr)
+            return 2
+        lock = read_lock(lock_path)
+    else:
+        print(
+            f"[toolpin] {server_id}: no lockfile: tool pinning is OFF",
+            file=sys.stderr,
+        )
+    policy = Policy.load(policy_path)
+    for w in policy.warnings:
+        print(f"[toolpin] policy warning: {w}", file=sys.stderr)
+    confirmed = {t.strip() for t in os.environ.get("TOOLPIN_CONFIRM", "").split(",") if t.strip()}
+    policy.confirmed_tools = confirmed
+    try:
+        session = SessionTaint(
+            server_id, server_trust, session_state, servers=dict(policy.cross_server_servers)
+        )
+        identity = build_identity(identity_args)
+        peers = _peer_tools(peer_locks)
+    except (SessionStateError, IdentityError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    cfg = ProxyConfig(
+        command=command,
+        policy=policy,
+        lock=lock,
+        audit_path=audit_path,
+        verbose=verbose,
+        peer_tools=peers,
+        session=session,
+        identity=identity,
+    )
+    return Proxy(cfg).run()
 
 
 def _refs(f: Finding) -> str:
@@ -749,6 +841,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
     classifier_opts(r)
+    add_session_opts(r)
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     r.set_defaults(func=cmd_run)
 
@@ -859,6 +952,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="OpenTelemetry export: off (default), file or otlp; env TOOLPIN_OTEL",
     )
     hp.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
+    add_session_opts(hp)
     classifier_opts(hp)
     hp.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")
     hp.set_defaults(func=cmd_http)
@@ -1024,11 +1118,59 @@ def build_parser() -> argparse.ArgumentParser:
     au.add_argument("action", choices=["verify", "head"])
     au.add_argument("log")
     au.add_argument(
+        "--fail-on-shared-credential",
+        action="store_true",
+        help="verify: exit 1 if one credential_digest appears with different agent_id values",
+    )
+    au.add_argument(
         "--expect-head",
         metavar="HASH",
         help="fail unless the log ends at this hash (kept elsewhere; detects tail truncation)",
     )
     au.set_defaults(func=cmd_audit)
+
+    po = sub.add_parser("policy", help="policy tools")
+    pos = po.add_subparsers(dest="policy_cmd", required=True)
+    pd = pos.add_parser(
+        "diff",
+        help="compare two policies; with --corpus replay calls and flag loosened decisions",
+    )
+    pd.add_argument("old", help="old policy YAML/JSON")
+    pd.add_argument("new", help="new policy YAML/JSON")
+    pd.add_argument(
+        "--corpus",
+        metavar="CALLS_JSON",
+        help="JSON array of calls ({tool, arguments?, definition?, confirmed?, tainted?, "
+        "cross_server_sources?}) replayed against both policies",
+    )
+    pd.add_argument("--format", choices=["text", "json"], default="text")
+    pd.add_argument(
+        "--fail-on-loosen",
+        dest="no_fail",
+        action="store_false",
+        default=False,
+        help="exit 1 when a replayed call is loosened (default)",
+    )
+    pd.add_argument(
+        "--no-fail", action="store_true", help="always exit 0 when both policies are valid"
+    )
+    pd.set_defaults(func=cmd_policy)
+
+    mu = sub.add_parser(
+        "multi", help="multi-server session: check peer lockfiles or run one server of the session"
+    )
+    mu.add_argument("action", choices=["check", "run"])
+    mu.add_argument(
+        "--config", required=True, metavar="FILE", help="multi-server config (JSON/YAML)"
+    )
+    mu.add_argument("--server", metavar="ID", help="run: which server in the config to proxy")
+    mu.add_argument("--policy", help="run: override the server's policy")
+    mu.add_argument("--no-lock", action="store_true", help="run: disable tool pinning")
+    mu.add_argument("--audit", help="run: override the server's audit log")
+    mu.add_argument("--json", action="store_true", help="check: JSON output")
+    mu.add_argument("-v", "--verbose", action="store_true")
+    add_session_opts(mu)
+    mu.set_defaults(func=cmd_multi)
 
     ow = sub.add_parser(
         "owasp", help="print the OWASP mapping table and the OpenCRE/ASVS/CWE references"
@@ -1045,6 +1187,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args, command) or 0)
     except PolicyError as exc:
         print(f"policy error: {exc}", file=sys.stderr)
+        return 2
+    except IdentityError as exc:
+        print(f"identity error: {exc}", file=sys.stderr)
         return 2
     except ClassifierError as exc:
         print(f"classifier error: {exc}", file=sys.stderr)

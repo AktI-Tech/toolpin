@@ -29,6 +29,8 @@ CONFIRM_METHODS = ("elicit", "refuse")
 TAINT_MODES = ("off", "confirm", "deny")
 TAINT_SOURCES = ("results", "errors", "notifications", "server_requests", "descriptions")
 PIN_MODES = ("block", "flag", "off")
+CROSS_SERVER_MODES = ("off", "flag", "confirm", "deny")
+TRUST_TIERS = ("trusted", "internal", "untrusted")
 NEW_RESOURCE_MODES = ("allow", "flag", "block")
 # Tool names that usually send data out of the session (matched case-insensitively). Used by
 # the taint rules; a policy can replace the list or mark tools with "egress: true/false".
@@ -167,6 +169,13 @@ class Policy:
     pin_resources: str = "block"
     pin_new_resources: str = "allow"
     warnings: list[str] = field(default_factory=list)
+    # Stage 4 cross-server flow control (only active with a shared session state).
+    # mode None = not set: proxies sharing session state default to "confirm".
+    cross_server_mode: str | None = None
+    cross_server_trust: str = "untrusted"  # this server's tier when no --server-trust is given
+    cross_server_servers: dict[str, str] = field(default_factory=dict)  # peer id -> tier
+    # SHA-256 of the effective policy (set by Policy.load / cli); written on audit decisions.
+    digest: str | None = None
 
     def __post_init__(self) -> None:
         self._calls: dict[str, deque[float]] = {}
@@ -194,6 +203,7 @@ class Policy:
             "confirmation",
             "taint",
             "pinning",
+            "cross_server",
         }
         if unknown_top:
             raise PolicyError(f"unknown top-level keys {sorted(map(str, unknown_top))}")
@@ -270,6 +280,24 @@ class Policy:
         taint = data.get("taint") or {}
         if not isinstance(taint, dict) or set(taint) - {"mode", "sources", "sinks", "open_world"}:
             raise PolicyError("taint: allowed keys are 'mode', 'sources', 'sinks', 'open_world'")
+        cross = data.get("cross_server") or {}
+        if not isinstance(cross, dict) or set(cross) - {"mode", "trust", "servers"}:
+            raise PolicyError("cross_server: allowed keys are 'mode', 'trust', 'servers'")
+        cross_servers = cross.get("servers") or {}
+        if not isinstance(cross_servers, dict) or not all(
+            isinstance(k, str) and v in TRUST_TIERS for k, v in cross_servers.items()
+        ):
+            raise PolicyError(
+                "cross_server.servers must map server ids to trusted, internal or untrusted"
+            )
+        cross_mode = cross.get("mode")
+        if cross_mode is not None:
+            cross_mode = _mode(cross_mode, "confirm")
+            if cross_mode not in CROSS_SERVER_MODES:
+                raise PolicyError(f"cross_server.mode must be one of {CROSS_SERVER_MODES}")
+        cross_trust = str(cross.get("trust", "untrusted")).lower()
+        if cross_trust not in TRUST_TIERS:
+            raise PolicyError(f"cross_server.trust must be one of {TRUST_TIERS}")
         pin = data.get("pinning") or {}
         if not isinstance(pin, dict) or set(pin) - {"prompts", "resources", "new_resources"}:
             raise PolicyError("pinning: allowed keys are 'prompts', 'resources', 'new_resources'")
@@ -318,6 +346,9 @@ class Policy:
             pin_prompts=_mode(pin.get("prompts"), "block"),
             pin_resources=_mode(pin.get("resources"), "block"),
             pin_new_resources=_mode(pin.get("new_resources"), "allow"),
+            cross_server_mode=cross_mode,
+            cross_server_trust=cross_trust,
+            cross_server_servers=dict(cross_servers),
             warnings=warnings,
         )
         for key, allowed in (
@@ -353,15 +384,20 @@ class Policy:
     @classmethod
     def load(cls, path: str | Path | None) -> Policy:
         if path is None:
-            return cls()
-        try:
-            with open(path, encoding="utf-8") as fh:
-                data = yaml.safe_load(fh)
-        except yaml.YAMLError as exc:
-            raise PolicyError(f"{path}: not valid YAML ({str(exc).splitlines()[0]})") from exc
-        except UnicodeDecodeError as exc:
-            raise PolicyError(f"{path}: not valid UTF-8") from exc
-        return cls.from_dict(data)
+            pol = cls()
+        else:
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    data = yaml.safe_load(fh)
+            except yaml.YAMLError as exc:
+                raise PolicyError(f"{path}: not valid YAML ({str(exc).splitlines()[0]})") from exc
+            except UnicodeDecodeError as exc:
+                raise PolicyError(f"{path}: not valid UTF-8") from exc
+            pol = cls.from_dict(data)
+        from toolpin.policydiff import policy_sha256
+
+        pol.digest = policy_sha256(pol)
+        return pol
 
     # --------------------------------------------------------------- evaluation
     def is_tool_allowed(self, name: str) -> bool:

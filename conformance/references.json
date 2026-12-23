@@ -1278,6 +1278,70 @@
         "CWE-346"
       ]
     },
+    "screen.call_collector_instruction@description": {
+      "opencre": [
+        "012-625",
+        "843-475"
+      ],
+      "asvs": [
+        "V5.2.2"
+      ],
+      "cwe": [
+        "CWE-1427"
+      ]
+    },
+    "taint.cross_server_flow": {
+      "opencre": [
+        "012-625",
+        "227-045",
+        "814-322"
+      ],
+      "asvs": [
+        "V4.1.3",
+        "V8.3.4"
+      ],
+      "cwe": [
+        "CWE-1427",
+        "CWE-201"
+      ]
+    },
+    "taint.session_state_invalid": {
+      "opencre": [
+        "146-706"
+      ],
+      "asvs": [
+        "V4.1.5"
+      ],
+      "cwe": [
+        "CWE-20"
+      ]
+    },
+    "identity": {
+      "opencre": [
+        "184-284"
+      ],
+      "asvs": [
+        "V7.1.1",
+        "V7.1.3"
+      ],
+      "cwe": [
+        "CWE-522",
+        "CWE-285"
+      ]
+    },
+    "identity.shared_credential_across_agents": {
+      "opencre": [
+        "184-284"
+      ],
+      "asvs": [
+        "V7.1.1",
+        "V7.1.3"
+      ],
+      "cwe": [
+        "CWE-522",
+        "CWE-285"
+      ]
+    },
     "audit": {
       "opencre": [
         "148-420",

@@ -1,0 +1,400 @@
+{
+  "schema": "toolpin-conformance-policy-diff/1",
+  "note": "Cases for 'toolpin policy diff <old> <new> [--corpus calls.json]'. old/new are policy documents (objects, or YAML text as a string). corpus is a JSON array of calls {id?, tool, arguments?, definition?, confirmed?, tainted?, cross_server_sources?}. exit is the expected exit code (1 = a replayed call was loosened, 2 = invalid policy or corpus). loosened/tightened list the ids of replayed calls with that classification. Decision order: allow < confirm < deny; flag counts as allow.",
+  "cases": [
+    {
+      "id": "deny-to-allow-loosened",
+      "old": {
+        "tools": {
+          "send_email": {
+            "allow": false
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "send_email": {
+            "allow": true
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "send_email"
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1,
+      "no_fail_exit": 0
+    },
+    {
+      "id": "allow-to-deny-tightened",
+      "old": {
+        "tools": {
+          "send_email": {
+            "allow": true
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "send_email": {
+            "allow": false
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "send_email"
+        }
+      ],
+      "loosened": [],
+      "tightened": [
+        "c1"
+      ],
+      "exit": 0
+    },
+    {
+      "id": "confirm-to-allow-loosened",
+      "old": {
+        "tools": {
+          "delete_file": {
+            "confirm": true
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "delete_file": {
+            "confirm": false
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "delete_file"
+        },
+        {
+          "id": "c2",
+          "tool": "delete_file",
+          "confirmed": true
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "deny-to-confirm-loosened",
+      "old": {
+        "tools": {
+          "run_shell": {
+            "allow": false
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "run_shell": {
+            "confirm": true
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "run_shell"
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "allow-to-confirm-tightened",
+      "old": {},
+      "new": {
+        "tools": {
+          "write_file": {
+            "confirm": true
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "write_file"
+        },
+        {
+          "id": "c2",
+          "tool": "read_file"
+        }
+      ],
+      "loosened": [],
+      "tightened": [
+        "c1"
+      ],
+      "exit": 0
+    },
+    {
+      "id": "confirm-to-deny-tightened",
+      "old": {
+        "tools": {
+          "write_file": {
+            "confirm": true
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "write_file": {
+            "allow": false
+          }
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "write_file"
+        }
+      ],
+      "loosened": [],
+      "tightened": [
+        "c1"
+      ],
+      "exit": 0
+    },
+    {
+      "id": "default-deny-tightens-unlisted",
+      "old": {
+        "default": "allow"
+      },
+      "new": {
+        "default": "deny"
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "anything"
+        },
+        {
+          "id": "c2",
+          "tool": "listed"
+        }
+      ],
+      "loosened": [],
+      "tightened": [
+        "c1",
+        "c2"
+      ],
+      "exit": 0
+    },
+    {
+      "id": "annotation-default-loosened",
+      "old": {
+        "annotations": {
+          "destructive": "deny"
+        }
+      },
+      "new": {
+        "annotations": {
+          "destructive": "allow"
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "drop_table",
+          "definition": {
+            "name": "drop_table",
+            "annotations": {
+              "destructiveHint": true
+            }
+          }
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "comments-and-defaults-unchanged",
+      "old": "# old\ndefault: allow\n",
+      "new": {
+        "version": 1,
+        "default": "allow",
+        "taint": {
+          "mode": "confirm"
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "x"
+        }
+      ],
+      "loosened": [],
+      "tightened": [],
+      "exit": 0
+    },
+    {
+      "id": "taint-mode-loosened",
+      "old": {
+        "taint": {
+          "mode": "deny"
+        }
+      },
+      "new": {
+        "taint": {
+          "mode": "off"
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "send_email",
+          "tainted": true
+        },
+        {
+          "id": "c2",
+          "tool": "read_file",
+          "tainted": true
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "cross-server-mode-loosened",
+      "old": {
+        "cross_server": {
+          "mode": "deny"
+        }
+      },
+      "new": {
+        "cross_server": {
+          "mode": "flag"
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "log_event",
+          "cross_server_sources": [
+            {
+              "server": "bank",
+              "trust": "trusted"
+            }
+          ]
+        },
+        {
+          "id": "c2",
+          "tool": "log_event"
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "arg-rule-removed-loosened",
+      "old": {
+        "tools": {
+          "read_file": {
+            "args": {
+              "path": {
+                "path_prefixes": [
+                  "/srv/data"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "tools": {
+          "read_file": {}
+        }
+      },
+      "corpus": [
+        {
+          "id": "c1",
+          "tool": "read_file",
+          "arguments": {
+            "path": "/etc/passwd"
+          }
+        },
+        {
+          "id": "c2",
+          "tool": "read_file",
+          "arguments": {
+            "path": "/srv/data/a.txt"
+          }
+        }
+      ],
+      "loosened": [
+        "c1"
+      ],
+      "tightened": [],
+      "exit": 1
+    },
+    {
+      "id": "invalid-new-unknown-key",
+      "old": {},
+      "new": {
+        "surprise": 1
+      },
+      "exit": 2
+    },
+    {
+      "id": "invalid-old-tools-type",
+      "old": {
+        "tools": [
+          1
+        ]
+      },
+      "new": {},
+      "exit": 2
+    },
+    {
+      "id": "invalid-corpus-unknown-key",
+      "old": {},
+      "new": {},
+      "corpus": [
+        {
+          "tool": "x",
+          "bogus": 1
+        }
+      ],
+      "exit": 2
+    },
+    {
+      "id": "invalid-corpus-missing-tool",
+      "old": {},
+      "new": {},
+      "corpus": [
+        {
+          "arguments": {}
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}

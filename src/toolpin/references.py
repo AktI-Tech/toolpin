@@ -373,6 +373,24 @@ REFERENCES: dict[str, Ref] = {
     "probe.malformed_host_accepted": (("541-441", "031-447"), ("V5.1.3",), ("CWE-346",)),
     "probe.origin_equals_host_accepted": (("316-272", "541-441"), ("V14.5.3",), ("CWE-346",)),
     "probe.skipped": (("541-441",), ("V5.1.3",), ("CWE-346",)),
+    # Stage 4: cross-server context collection, shared session taint, credential handoff
+    "screen.call_collector_instruction@description": (
+        ("012-625", "843-475"),
+        ("V5.2.2",),
+        ("CWE-1427",),
+    ),
+    "taint.cross_server_flow": (
+        ("012-625", "227-045", "814-322"),
+        ("V4.1.3", "V8.3.4"),
+        ("CWE-1427", "CWE-201"),
+    ),
+    "taint.session_state_invalid": (("146-706",), ("V4.1.5",), ("CWE-20",)),
+    "identity": (("184-284",), ("V7.1.1", "V7.1.3"), ("CWE-522", "CWE-285")),
+    "identity.shared_credential_across_agents": (
+        ("184-284",),
+        ("V7.1.1", "V7.1.3"),
+        ("CWE-522", "CWE-285"),
+    ),
     # Audit trail
     "audit": (("148-420", "184-284"), ("V7.1.3", "V7.3.3"), ()),
     "proxy": (("184-284",), ("V7.1.3",), ()),

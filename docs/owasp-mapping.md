@@ -85,6 +85,11 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `probe.malformed_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
 | `probe.origin_equals_host_accepted` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
 | `probe.skipped` | MCP07 (Insufficient Authentication & Authorization) |
+| `screen.call_collector_instruction@description` | MCP10 (Context Injection & Over-Sharing), MCP03 (Tool Poisoning), ASI01 (Agent Goal Hijack), LLM01 (Prompt Injection) |
+| `taint.cross_server_flow` | MCP10 (Context Injection & Over-Sharing), ASI01 (Agent Goal Hijack), ASI02 (Tool Misuse and Exploitation), LLM02 (Sensitive Information Disclosure), LLM06 (Excessive Agency) |
+| `taint.session_state_invalid` | MCP08 (Lack of Audit and Telemetry), MCP10 (Context Injection & Over-Sharing) |
+| `identity` | MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse), ASI07 (Insecure Inter-Agent Communication), MCP08 (Lack of Audit and Telemetry) |
+| `identity.shared_credential_across_agents` | MCP07 (Insufficient Authentication & Authorization), MCP01 (Token Mismanagement & Secret Exposure), ASI03 (Identity and Privilege Abuse), ASI07 (Insecure Inter-Agent Communication) |
 | `audit` | MCP08 (Lack of Audit and Telemetry) |
 | `proxy` | MCP08 (Lack of Audit and Telemetry) |
 
@@ -200,6 +205,11 @@ the family.
 | `probe.malformed_host_accepted` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers, [031-447](https://www.opencre.org/cre/031-447) Whitelist all external (HTTP) input | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
 | `probe.origin_equals_host_accepted` | [316-272](https://www.opencre.org/cre/316-272) Whitelist CORS resources, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V14.5.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
 | `probe.skipped` | [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V5.1.3 | [CWE-346](https://cwe.mitre.org/data/definitions/346.html) Origin Validation Error |
+| `screen.call_collector_instruction@description` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [843-475](https://www.opencre.org/cre/843-475) Prompt injection I/O handling | V5.2.2 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting |
+| `taint.cross_server_flow` | [012-625](https://www.opencre.org/cre/012-625) Indirect prompt injection, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy, [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V4.1.3, V8.3.4 | [CWE-1427](https://cwe.mitre.org/data/definitions/1427.html) Improper Neutralization of Input Used for LLM Prompting, [CWE-201](https://cwe.mitre.org/data/definitions/201.html) Insertion of Sensitive Information Into Sent Data |
+| `taint.session_state_invalid` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing | V4.1.5 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
+| `identity` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.1, V7.1.3 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials, [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
+| `identity.shared_credential_across_agents` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.1, V7.1.3 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials, [CWE-285](https://cwe.mitre.org/data/definitions/285.html) Improper Authorization |
 | `audit` | [148-420](https://www.opencre.org/cre/148-420) Log integrity, [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3, V7.3.3 | - |
 | `proxy` | [184-284](https://www.opencre.org/cre/184-284) Log all security relevant events | V7.1.3 | - |
 

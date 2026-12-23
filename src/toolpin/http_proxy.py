@@ -36,6 +36,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from toolpin.findings import Finding
+from toolpin.identity import request_identity_fields
 from toolpin.proxy import (
     NOTICE,
     Proxy,
@@ -1612,6 +1613,22 @@ class HttpProxyServer:
             with self._session_lock:
                 self._last_session_id = sid_in
 
+        self.relay.set_request_identity(
+            request_identity_fields(self.relay.cfg.identity, handler.headers)
+        )
+        try:
+            return self._handle_post_body(handler, headers, msg, strip_findings, fwd_headers)
+        finally:
+            self.relay.set_request_identity(None)
+
+    def _handle_post_body(
+        self,
+        handler: BaseHTTPRequestHandler,
+        headers: dict,
+        msg: dict,
+        strip_findings: Any,
+        fwd_headers: Any,
+    ) -> None:
         to_client, to_server = self.relay.process_client(msg)
         if to_client and not to_server:
             # toolpin answered itself (blocked call, policy deny, confirmation, malformed)

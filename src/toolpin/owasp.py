@@ -149,6 +149,12 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "probe.malformed_host_accepted": ("MCP07", "ASI03"),
     "probe.origin_equals_host_accepted": ("MCP07", "ASI03"),
     "probe.skipped": ("MCP07",),
+    # Stage 4: cross-server context collection, shared session taint, credential handoff
+    "screen.call_collector_instruction@description": ("MCP10", "MCP03", "ASI01", "LLM01"),
+    "taint.cross_server_flow": ("MCP10", "ASI01", "ASI02", "LLM02", "LLM06"),
+    "taint.session_state_invalid": ("MCP08", "MCP10"),
+    "identity": ("MCP07", "ASI03", "ASI07", "MCP08"),
+    "identity.shared_credential_across_agents": ("MCP07", "MCP01", "ASI03", "ASI07"),
     # Audit trail
     "audit": ("MCP08",),
     "proxy": ("MCP08",),

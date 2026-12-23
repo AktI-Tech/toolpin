@@ -133,3 +133,23 @@ URL/IP checks and SSE framing live in `conformance/http-proxy.json`.
 - Stored tool `description` values are secret-redacted on new writes.
 
 See [scanner.md](scanner.md).
+
+## Stage 4 additions: multi-server sessions, policy diff, identity labels
+
+- **Audit records**: optional `policy_sha256` (effective policy digest) on decision records;
+  optional `agent_id`, `principal_sub`, `actor_act` and `credential_digest` (SHA-256 hex only);
+  optional `provenance_sources` and `cross_server_taint` on calls whose arguments carry data
+  returned earlier by another server. All optional, so older records stay valid.
+- **Policy**: optional `cross_server` section (`mode`, `trust`, `servers`), see
+  `schemas/policy.v1.schema.json`.
+- **Session state** (`toolpin-session-taint/1`): `{schema, key, servers, outputs}`; `key` is a
+  64-hex HMAC key, `outputs` hold `{server, tool, trust, fps}` where `fps` maps 32-hex keyed
+  fingerprints to `value`, `token` or `substring`.
+- **Multi-server config** (`toolpin-multi/1`): `{version?, session_state, servers: {id: {trust?,
+  policy?, lock?, audit?, command?}}}`.
+- **`conformance/policy-diff.json`** (`toolpin-conformance-policy-diff/1`) and
+  **`conformance/multi-server.json`** (`toolpin-conformance-multi-server/1`): vectors for
+  `toolpin policy diff`, collector descriptions and cross-server flows. `screen.json` gains
+  `collector_cases`.
+
+See [multi-server.md](multi-server.md).

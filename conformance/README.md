@@ -22,6 +22,8 @@ breaks existing vectors bumps the version. The JSON Schema for relay vectors is
 | `references.json` | OpenCRE, OWASP ASVS 4.0.3 and CWE references for each rule key (schema: `schemas/conformance-references.v1.schema.json`) |
 | `client-config.json` | Stage 4 client-config scanner: parsing, server-entry fingerprints, static checks, pin comparison (schema of output: `schemas/client-config-scan.v1.schema.json`) |
 | `pinning.json` | Stage 4 per-tool pinning: key-order invariance, sibling-only changes, instructions and annotation flips |
+| `policy-diff.json` | Stage 4 `toolpin policy diff`: structural changes, replayed calls classified as loosened, tightened or unchanged, invalid inputs |
+| `multi-server.json` | Stage 4 multi-server sessions: collector descriptions, fingerprint pieces and cross-server flow actions |
 
 ## Relay vectors
 
