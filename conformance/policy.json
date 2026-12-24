@@ -339,7 +339,16 @@
         "read_file": false,
         "add_numbers": false,
         "fetch_page": false,
-        "get_note": false
+        "get_note": false,
+        "create_pull_request": true,
+        "create_or_update_file": true,
+        "push_files": true,
+        "create_issue": true,
+        "add_issue_comment": true,
+        "create_gist": true,
+        "list_issues": false,
+        "pull_request_read": false,
+        "get_file_contents": false
       }
     },
     {
@@ -364,7 +373,8 @@
         "network_request": true,
         "fetch_page": true,
         "send_email": false,
-        "upload_file": false
+        "upload_file": false,
+        "create_pull_request": false
       }
     },
     {

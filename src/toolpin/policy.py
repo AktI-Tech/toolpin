@@ -6,6 +6,7 @@ import fnmatch
 import os
 import posixpath
 import re
+import socket
 import threading
 import time
 from collections import deque
@@ -52,6 +53,15 @@ DEFAULT_SINK_PATTERNS = (
     "*comment*",
     "create_issue",
     "*notify*",
+    # Repository write tools that can publish data where others can read it (pull requests,
+    # issues, files and gists). Prefix patterns only, so read tools such as "list_issues",
+    # "pull_request_read" or "get_gist" are not treated as sinks.
+    "create_pull_request*",
+    "create_or_update_file*",
+    "push_files*",
+    "create_issue*",
+    "add_issue_comment*",
+    "create_gist*",
 )
 # Regex syntax that Python's re accepts but linear-time engines (Rust regex, RE2) do not.
 _NON_PORTABLE_REGEX = re.compile(r"\(\?<?[=!]|\(\?P=|\\[1-9]|\(\?>|\(\?\(|[*+?}]\+")
@@ -67,6 +77,9 @@ class ArgRule:
     hosts: list[str] | None = None
     regex: str | None = None
     max_length: int | None = None
+    # hosts rules only: also resolve the URL host and deny private/loopback/link-local/
+    # metadata addresses (opt-in; performs a DNS lookup).
+    resolve_dns: bool = False
 
 
 @dataclass
@@ -168,6 +181,8 @@ class Policy:
     pin_prompts: str = "block"
     pin_resources: str = "block"
     pin_new_resources: str = "allow"
+    # Changed server instructions: flag (report, forward) | block (withhold, send a notice) | off.
+    pin_instructions: str = "flag"
     warnings: list[str] = field(default_factory=list)
     # Stage 4 cross-server flow control (only active with a shared session state).
     # mode None = not set: proxies sharing session state default to "confirm".
@@ -230,7 +245,13 @@ class Policy:
                 araw = araw or {}
                 if not isinstance(araw, dict):
                     raise PolicyError(f"tools.{name}.args.{aname} must be a mapping")
-                unknown = set(araw) - {"path_prefixes", "hosts", "regex", "max_length"}
+                unknown = set(araw) - {
+                    "path_prefixes",
+                    "hosts",
+                    "regex",
+                    "max_length",
+                    "resolve_dns",
+                }
                 if unknown:
                     keys = sorted(map(str, unknown))
                     raise PolicyError(f"tools.{name}.args.{aname}: unknown keys {keys}")
@@ -247,6 +268,9 @@ class Policy:
                     hosts=araw.get("hosts"),
                     regex=araw.get("regex"),
                     max_length=araw.get("max_length"),
+                    resolve_dns=_parse_resolve_dns(
+                        araw.get("resolve_dns", False), f"tools.{name}.args.{aname}.resolve_dns"
+                    ),
                 )
             tools[str(name)] = ToolRule(
                 allow=bool(raw.get("allow", True)),
@@ -307,8 +331,11 @@ class Policy:
         if cross_trust not in TRUST_TIERS:
             raise PolicyError(f"cross_server.trust must be one of {TRUST_TIERS}")
         pin = data.get("pinning") or {}
-        if not isinstance(pin, dict) or set(pin) - {"prompts", "resources", "new_resources"}:
-            raise PolicyError("pinning: allowed keys are 'prompts', 'resources', 'new_resources'")
+        pin_keys = {"prompts", "resources", "new_resources", "instructions"}
+        if not isinstance(pin, dict) or set(pin) - pin_keys:
+            raise PolicyError(
+                "pinning: allowed keys are 'prompts', 'resources', 'new_resources', 'instructions'"
+            )
         sources = tuple(str(x) for x in taint.get("sources", TAINT_SOURCES))
         if set(sources) - set(TAINT_SOURCES):
             raise PolicyError(f"taint.sources must be a subset of {TAINT_SOURCES}")
@@ -354,6 +381,7 @@ class Policy:
             pin_prompts=_mode(pin.get("prompts"), "block"),
             pin_resources=_mode(pin.get("resources"), "block"),
             pin_new_resources=_mode(pin.get("new_resources"), "allow"),
+            pin_instructions=_mode(pin.get("instructions"), "flag"),
             cross_server_mode=cross_mode,
             cross_server_trust=cross_trust,
             cross_server_servers=dict(cross_servers),
@@ -366,6 +394,7 @@ class Policy:
             ("pin_prompts", PIN_MODES),
             ("pin_resources", PIN_MODES),
             ("pin_new_resources", NEW_RESOURCE_MODES),
+            ("pin_instructions", PIN_MODES),
         ):
             if getattr(pol, key) not in allowed:
                 raise PolicyError(f"{key.replace('_', '.', 1)} must be one of {allowed}")
@@ -524,6 +553,16 @@ class Policy:
                 return deny("policy.arg_path", f"path '{value}' is outside allowed prefixes", value)
             if arule.hosts is not None and not url_host_allowed(value, arule.hosts):
                 return deny("policy.arg_host", f"URL host not in allowlist: {value}", value)
+            if (
+                arule.hosts is not None
+                and arule.resolve_dns
+                and not url_host_resolves_public(value)
+            ):
+                return deny(
+                    "policy.arg_host",
+                    f"URL host resolves to a non-public address or could not be resolved: {value}",
+                    value,
+                )
             if arule.regex is not None and not re.fullmatch(arule.regex, value):
                 return deny(
                     "policy.arg_regex", f"argument '{aname}' does not match policy pattern", value
@@ -554,19 +593,57 @@ class Policy:
         return Decision(True, f)
 
 
+def _real_posix(path: str) -> str:
+    """Resolve symlinks (and the nearest existing parent) and return a POSIX-style path."""
+    resolved = os.path.realpath(path)
+    if os.sep != "/":  # Windows: compare drive-relative POSIX paths, as the lexical check does
+        resolved = resolved.replace(os.sep, "/")
+        if len(resolved) >= 2 and resolved[1] == ":":
+            resolved = resolved[2:] or "/"
+    return posixpath.normpath(resolved)
+
+
+def _within(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix.rstrip("/") + "/")
+
+
 def path_allowed(value: str, prefixes: list[str]) -> bool:
-    """Allow only absolute paths that stay inside one of the prefixes after normalisation."""
+    """Allow only absolute paths that stay inside one of the prefixes after normalisation.
+
+    Both the path as written and the path with symlinks resolved must stay inside a prefix
+    (each prefix is resolved the same way). The lexical check stops ``..`` traversal and
+    colliding prefixes such as ``/workspace/projectX``; resolving with ``os.path.realpath``
+    denies a symlink inside an allowed prefix that points outside it. For a path that does
+    not exist yet, the nearest existing parent is resolved. A path written outside every
+    prefix is allowed only when it resolves inside a resolved prefix (for example the prefix
+    is configured through a symlink).
+
+    Limits: resolution reads the filesystem of the machine running toolpin, so it is only
+    meaningful for local stdio servers that share that filesystem (for remote servers a path
+    that does not exist locally is checked lexically). It is check-then-use: a symlink can
+    still be swapped between this check and the server opening the path (TOCTOU).
+    """
     if "\x00" in value:
         return False
     expanded = os.path.expanduser(value)
     if not expanded.startswith("/"):
         return False  # relative paths are ambiguous: the server's cwd is unknown
     norm = posixpath.normpath(expanded)
-    for p in prefixes:
-        pnorm = posixpath.normpath(os.path.expanduser(p))
-        if norm == pnorm or norm.startswith(pnorm.rstrip("/") + "/"):
-            return True
-    return False
+    pnorms = [posixpath.normpath(os.path.expanduser(p)) for p in prefixes]
+    candidates = [pnorm for pnorm in pnorms if _within(norm, pnorm)]
+    if candidates:
+        try:
+            real = _real_posix(norm)
+            return any(_within(real, _real_posix(pnorm)) for pnorm in candidates)
+        except (OSError, ValueError):
+            return False  # unresolvable paths fail closed
+    # Written outside every prefix: allow only when the path reaches an allowed prefix
+    # through a symlink (for example /alias/a.txt where /alias -> /allowed).
+    try:
+        real = _real_posix(norm)
+        return any(pnorm.startswith("/") and _within(real, _real_posix(pnorm)) for pnorm in pnorms)
+    except (OSError, ValueError):
+        return False  # unresolvable paths (for example embedded NULs) fail closed
 
 
 def url_host_allowed(value: str, hosts: list[str]) -> bool:
@@ -580,6 +657,45 @@ def url_host_allowed(value: str, hosts: list[str]) -> bool:
         return False
     host = parts.hostname.lower().rstrip(".")
     return any(fnmatch.fnmatchcase(host, h.lower()) and _wild_ok(host, h.lower()) for h in hosts)
+
+
+def _parse_resolve_dns(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise PolicyError(f"{name} must be true or false")
+    return value
+
+
+def url_host_resolves_public(value: str, resolver=None) -> bool:
+    """Opt-in DNS check for ``hosts`` rules: True only if every resolved address is public.
+
+    Resolves the URL host with ``socket.getaddrinfo`` (or ``resolver``) and checks each
+    address with ``validate_ip`` from ``toolpin.http_proxy``, which rejects private,
+    loopback, link-local, CGNAT, metadata and other non-public IPv4/IPv6 ranges, including
+    IPv4-mapped IPv6. Fails closed when the host does not resolve or has no addresses.
+
+    Limits: the lookup adds latency and needs network/DNS access. It is check-then-use: the
+    server resolves the name again when it connects, so a DNS rebinding answer can still
+    change between this check and that connection.
+    """
+    try:
+        parts = urlsplit(value.strip())
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    # Imported lazily: toolpin.http_proxy imports toolpin.proxy, which imports this module.
+    from toolpin.http_proxy import validate_ip
+
+    lookup = resolver or socket.getaddrinfo
+    try:
+        infos = lookup(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError, ValueError):
+        return False
+    addresses = [info[4][0] for info in infos if info[4]]
+    if not addresses:
+        return False
+    return all(validate_ip(str(addr)) is None for addr in addresses)
 
 
 def _wild_ok(host: str, pattern: str) -> bool:

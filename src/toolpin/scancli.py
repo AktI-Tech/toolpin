@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from toolpin import __version__
+from toolpin import __version__, advisory
 from toolpin.findings import SEVERITY_ORDER, Finding, at_least
 from toolpin.lockfile import read_lock, write_lock
+from toolpin.references import references
 from toolpin.sarif import write_sarif
 from toolpin.scanner import (
     ConfigFile,
@@ -23,6 +25,7 @@ from toolpin.scanner import (
     scan_configs,
     schema_hygiene,
 )
+from toolpin.stage4cli import run_advisory_check
 
 
 def collect_configs(args: argparse.Namespace) -> tuple[list[ConfigFile], list[str]]:
@@ -76,6 +79,42 @@ def _emit(
         for f in fs:
             where = f.location or "-"
             print(f"[{f.severity}] {where}: {f.rule}: {f.message}  ({', '.join(f.owasp)}){refs(f)}")
+
+
+def config_advisory_packages(configs: list[ConfigFile]) -> list[advisory.PackageRef]:
+    """Package references launched by stdio server entries in client configs.
+
+    Remote ``url`` entries have no launcher package and are skipped.
+    """
+    refs: list[advisory.PackageRef] = []
+    for c in configs:
+        if c.error:
+            continue
+        for e in c.entries:
+            if not e.command:
+                continue
+            source = f"{Path(e.config_path).name}:{e.name}"
+            refs.extend(advisory.extract_packages_from_command([e.command, *e.args], source=source))
+    return refs
+
+
+def config_advisory_findings(configs: list[ConfigFile], args: argparse.Namespace) -> list[Finding]:
+    """Offline advisory / MAL-* check for ``scan --config/--dir/--discover``.
+
+    Findings are reported with ``location="config"`` (lockfile scans keep ``"lock"``).
+    """
+    found = run_advisory_check(
+        getattr(args, "advisory_bundle", None),
+        config_advisory_packages(configs),
+        verify_canary_flag=bool(getattr(args, "verify_canary", False)),
+    )
+    out: list[Finding] = []
+    for f in found:
+        if f.location == "lock":
+            f = replace(f, location="config", owasp=[], references={})
+            f.references = references(f.rule, "config")
+        out.append(f)
+    return out
 
 
 def cmd_scan_configs(args: argparse.Namespace, refs: Any) -> int:
@@ -164,6 +203,8 @@ def cmd_scan_configs(args: argparse.Namespace, refs: Any) -> int:
             }
             for r in reports
         ]
+    if getattr(args, "advisory_bundle", None) or getattr(args, "verify_canary", False):
+        fs.extend(config_advisory_findings(configs, args))
     fail_on = getattr(args, "fail_on", "medium")
     invalid = any(c.error for c in configs)
     failing = at_least(fs, fail_on) if fail_on != "none" else []
