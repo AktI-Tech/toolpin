@@ -41,6 +41,19 @@ versioning.
   signature is now compared as bytes, so such tokens are rejected with
   "confirmation token signature is invalid" (`confirm.invalid_state`). Valid tokens verify
   unchanged.
+- **Remaining secret/PII leaks to the client found by the relay-server fuzzer** (`proxy.py`,
+  `redact.py`): (1) server-initiated requests skipped every `data`/`blob` member as a binary
+  payload, so a secret in e.g. `sampling/createMessage` `params.data` (or `elicitation/create`,
+  `roots/list`, nested `_meta`/`metadata`) reached the client; only a string `data` of an
+  image or audio content block and a string `blob` of an embedded resource are now treated
+  as binary. (2) 2026-07-28 `input_required` results skipped result redaction, so secrets in
+  `content`, `structuredContent`, `isError` or extra members reached the client; they are now
+  redacted like completed results, and `inputRequests` entries with other methods or extra
+  members are redacted too. (3) Secrets or PII used as JSON object keys (e.g. in
+  `structuredContent`, `_meta`, content items, `inputRequests`, errors, notifications and
+  server requests) are now redacted, and a non-boolean `isError` is dropped. Valid sampling
+  and elicitation requests, binary payloads, boolean `isError` and `complete` /
+  `input_required` results are unchanged.
 - **Secret/PII leak through `result.resultType`** (`proxy.py`): a server response whose
   `result.resultType` was anything other than `"complete"` or `"input_required"` reached the
   client verbatim, because `resultType` is skipped by result redaction. Unknown
