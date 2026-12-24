@@ -385,6 +385,15 @@ def _multi_run(args: argparse.Namespace, cfg: dict, command: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    sandbox_raw = s.get("sandbox")
+    if getattr(args, "sandbox_profile", None):
+        from toolpin.stage4cli import _load_yaml_or_json
+
+        try:
+            sandbox_raw = _load_yaml_or_json(args.sandbox_profile)
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot load sandbox profile: {exc}", file=sys.stderr)
+            return 2
     return run_proxy_for_multi(
         command=list(cmd),
         policy_path=args.policy or s["policy"],
@@ -396,4 +405,5 @@ def _multi_run(args: argparse.Namespace, cfg: dict, command: list[str]) -> int:
         peer_locks=[o["lock"] for k, o in cfg["servers"].items() if k != sid and o["lock"]],
         verbose=args.verbose,
         identity_args=args,
+        sandbox_profile=sandbox_raw,
     )

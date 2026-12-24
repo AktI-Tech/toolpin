@@ -52,8 +52,10 @@ class SandboxWrapResult:
     argv: list[str]
     env_keys: list[str]
     findings: list[Finding] = field(default_factory=list)
+    env: dict[str, str] | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
+        # Intentionally omit raw env values (only env_keys) so secrets are never serialized.
         return {
             "ok": self.ok,
             "sandboxed": self.sandboxed,
@@ -303,17 +305,18 @@ def probe_linux_namespaces(bwrap_bin: str) -> bool:
 def check_backend(
     backend: str,
     *,
-    which: Callable[[str], str | None] = shutil.which,
+    which: Callable[[str], str | None] | None = None,
     linux_namespaces_ok: Callable[[str], bool] | None = None,
 ) -> tuple[str | None, list[Finding]]:
     """Resolve and verify availability of the requested sandbox backend."""
     if backend == "none":
         return None, []
+    which_fn = which or shutil.which
     ns_check = linux_namespaces_ok or probe_linux_namespaces
     candidates = ("bwrap", "firejail") if backend == "auto" else (backend,)
     reasons: list[str] = []
     for cand in candidates:
-        binary = which(cand)
+        binary = which_fn(cand)
         if not binary:
             reasons.append(f"{cand} binary not found in PATH")
             continue
@@ -336,9 +339,9 @@ def wrap_command(
     profile: SandboxProfile,
     *,
     base_env: Mapping[str, str] | None = None,
-    which: Callable[[str], str | None] = shutil.which,
+    which: Callable[[str], str | None] | None = None,
     linux_namespaces_ok: Callable[[str], bool] | None = None,
-    existing_path: Callable[[str], bool] = os.path.exists,
+    existing_path: Callable[[str], bool] | None = None,
 ) -> SandboxWrapResult:
     """Build the sandboxed argv and scrubbed environment for launching an MCP server."""
     cmd = list(command)
@@ -369,6 +372,7 @@ def wrap_command(
             argv=cmd,
             env_keys=env_keys,
             findings=[],
+            env=env,
         )
 
     resolved, findings = check_backend(
@@ -382,6 +386,19 @@ def wrap_command(
             argv=[] if profile.fail_closed else cmd,
             env_keys=env_keys,
             findings=findings,
+            env=None if profile.fail_closed else env,
+        )
+
+    wrap_findings: list[Finding] = []
+    if profile.network == "loopback":
+        wrap_findings.append(
+            Finding(
+                "sandbox.network_loopback_unenforced",
+                "medium",
+                f"sandbox network='loopback' is not enforced by {resolved}; "
+                "network access behaves like 'allow' (use 'none' to isolate networking)",
+                location="config",
+            )
         )
 
     if resolved == "bwrap":
@@ -401,9 +418,8 @@ def wrap_command(
         ]
         if profile.network == "none":
             argv.append("--unshare-net")
-        ro_list = profile.fs_read_only or tuple(
-            p for p in DEFAULT_BWRAP_RO_BINDS if existing_path(p)
-        )
+        exists_fn = existing_path or os.path.exists
+        ro_list = profile.fs_read_only or tuple(p for p in DEFAULT_BWRAP_RO_BINDS if exists_fn(p))
         for p in ro_list:
             argv.extend(["--ro-bind", p, p])
         for p in profile.fs_read_write:
@@ -418,7 +434,8 @@ def wrap_command(
             backend_used="bwrap",
             argv=argv,
             env_keys=env_keys,
-            findings=[],
+            findings=wrap_findings,
+            env=env,
         )
 
     # firejail
@@ -437,5 +454,6 @@ def wrap_command(
         backend_used="firejail",
         argv=argv,
         env_keys=env_keys,
-        findings=[],
+        findings=wrap_findings,
+        env=env,
     )
