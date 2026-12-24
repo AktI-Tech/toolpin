@@ -27,6 +27,16 @@ versioning.
   `conformance/client-config.json` (`host_permission_cases`) and new screen vectors in
   `conformance/screen.json`.
 
+- **`pinning.instructions` policy setting** (`block | flag | off`, default `flag`): controls
+  what the proxy does when server `instructions` differ from the lockfile. `flag` keeps the
+  current behaviour (forward them and report `pin.instructions_changed`), `block` withholds
+  them and forwards a `[toolpin]` notice instead (still reported), and `off` forwards them
+  without the drift finding. Only applies when a lockfile is in use.
+- **Repository write tools in the default taint sinks** (`DEFAULT_SINK_PATTERNS`):
+  `create_pull_request*`, `create_or_update_file*`, `push_files*`, `create_issue*`,
+  `add_issue_comment*` and `create_gist*`. Read tools such as `list_issues` and
+  `pull_request_read` are not sinks. A custom `taint.sinks` list still replaces the defaults.
+
 ### Changed
 - **Symlink resolution in path argument rules** (`policy.py`, `path_allowed`): a
   `path_prefixes` rule now also resolves the argument and each prefix with
@@ -51,11 +61,39 @@ versioning.
   signature is now compared as bytes, so such tokens are rejected with
   "confirmation token signature is invalid" (`confirm.invalid_state`). Valid tokens verify
   unchanged.
+- **Remaining secret/PII leaks to the client found by the relay-server fuzzer** (`proxy.py`,
+  `redact.py`): (1) server-initiated requests skipped every `data`/`blob` member as a binary
+  payload, so a secret in e.g. `sampling/createMessage` `params.data` (or `elicitation/create`,
+  `roots/list`, nested `_meta`/`metadata`) reached the client; only a string `data` of an
+  image or audio content block and a string `blob` of an embedded resource are now treated
+  as binary. (2) 2026-07-28 `input_required` results skipped result redaction, so secrets in
+  `content`, `structuredContent`, `isError` or extra members reached the client; they are now
+  redacted like completed results, and `inputRequests` entries with other methods or extra
+  members are redacted too. (3) Secrets or PII used as JSON object keys (e.g. in
+  `structuredContent`, `_meta`, content items, `inputRequests`, errors, notifications and
+  server requests) are now redacted, and a non-boolean `isError` is dropped. Valid sampling
+  and elicitation requests, binary payloads, boolean `isError` and `complete` /
+  `input_required` results are unchanged.
 - **Secret/PII leak through `result.resultType`** (`proxy.py`): a server response whose
   `result.resultType` was anything other than `"complete"` or `"input_required"` reached the
   client verbatim, because `resultType` is skipped by result redaction. Unknown
   `resultType` values are now dropped (clients treat a missing `resultType` as
   `"complete"`). Found by the relay-server fuzzer (crash-6052-02).
+- **A2A Agent Card crash on malformed IPv6 / bracketed URLs** (`a2a.py`, `_check_card_url`
+  and `fetch_agent_card`): an Agent Card whose `url` had an unclosed or reversed bracket or
+  an invalid IPv6 literal (for example `http://[169.254.169.254/`), or such a URL passed to
+  `toolpin a2a check --url`, raised `ValueError` from `urllib.parse.urlsplit`. Such URLs now
+  fail closed: validation reports a high-severity `a2a.insecure_url` finding ("blocked by
+  SSRF guard: malformed upstream URL ..."), and fetching raises `A2AError`. Valid IPv4, IPv6
+  and hostname URLs are checked unchanged.
+- **Provenance URL sanitizing crash on malformed URLs** (`provenance.py`, `sanitize_url`):
+  an upstream URL or `--source-repo` value with an unclosed or reversed bracket, an invalid
+  IPv6 literal (for example `https://[169.254.169.254/`), or an out-of-range or non-numeric
+  port (for example `https://example.com:99999/`) raised `ValueError` from
+  `urllib.parse.urlsplit` or `SplitResult.port` during provenance extraction. Such URLs are
+  now dropped (`upstream_url` / `source_repository` recorded as `null`), the same as any
+  other URL without a scheme and host, so nothing from the malformed URL, including
+  userinfo, query strings or fragments, is stored. Valid URLs are sanitized unchanged.
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded

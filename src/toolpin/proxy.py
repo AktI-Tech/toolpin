@@ -1114,7 +1114,15 @@ class Proxy:
                     msg = _rpc_error(rid, -32010, rejected)
                 self._respond(msg, req)
                 return
-            msg["result"] = result
+            # The rest of an input_required result (content, structuredContent, isError
+            # and any extra members) reaches the client too: redact it like a completed
+            # result. inputRequests were handled above; requestState stays opaque.
+            redacted = self._on_content_result(result, tool, method)
+            if isinstance(redacted, dict):
+                for k in ("inputRequests", "requestState", "resultType"):
+                    if k in result and k not in redacted:
+                        redacted[k] = result[k]  # withheld output keeps the MRTR fields
+            msg["result"] = redacted
             self._respond(msg, req)
             return
         if method == "initialize" and isinstance(result, dict):
@@ -1426,7 +1434,11 @@ class Proxy:
         all_findings: list[Finding] = []
         for key, req in list(result["inputRequests"].items()):
             if not isinstance(req, dict) or not isinstance(req.get("method"), str):
-                return result, f"{NOTICE} malformed inputRequests entry {str(key)[:40]!r} withheld"
+                return (
+                    result,
+                    f"{NOTICE} malformed inputRequests entry "
+                    f"{self.redactor.redact_text(str(key)[:40], 'result', tool)[0]!r} withheld",
+                )
             m = req["method"]
             findings, rejected = self._server_request_verdict(m, req.get("params"), tool)
             all_findings.extend(findings)
@@ -1437,11 +1449,25 @@ class Proxy:
                 return result, rejected
             if findings:
                 req["params"] = self._mark_server_request(m, req.get("params"), findings)
-            if kind_of(m) and isinstance(req.get("params"), dict):
-                params, rf = self._redact_members(req["params"], tool)
-                if rf:
-                    req["params"] = params
-                    self._event("server_request_redacted", rf, method=m, via=method)
+            rf: list[Finding] = []
+            if isinstance(req.get("params"), dict):
+                if kind_of(m):
+                    req["params"], rf = self._redact_members(req["params"], tool)
+                else:
+                    # Not a sampling, elicitation or roots request: redact every string.
+                    req["params"], rf = self.redactor.redact_obj(req["params"], "result", tool)
+            for k in list(req):  # extra members of the entry (and its method string)
+                if k != "params":
+                    req[k], f = self._redact_members(req[k], tool)
+                    rf.extend(f)
+            nk, f = self.redactor.redact_obj({key: None}, "result", tool)
+            (nk,) = nk.keys()
+            if nk != key:
+                rf.extend(f)
+                del result["inputRequests"][key]
+                result["inputRequests"][nk] = req
+            if rf:
+                self._event("server_request_redacted", rf, method=m, via=method)
         if all_findings:
             self._event("server_request_screened", all_findings, via=method, decision="flag")
             self._taint("server_requests", all_findings, tool)
@@ -1450,12 +1476,21 @@ class Proxy:
     def _redact_members(self, value: Any, tool: str | None) -> tuple[Any, list[Finding]]:
         """Redact every string except binary payloads ("data"/"blob" are base64)."""
         if isinstance(value, dict):
-            out, fs = {}, []
+            out: dict[Any, Any] = {}
+            fs: list[Finding] = []
             for k, v in value.items():
-                if k in ("data", "blob"):
-                    out[k] = v
+                nk = k
+                if isinstance(k, str):  # secrets and PII can hide in object keys too
+                    nk, f = self.redactor.redact_text(k, "result", tool)
+                    fs.extend(f)
+                    if nk != k:
+                        base, n = nk, 2
+                        while nk in out or nk in value:
+                            nk, n = f"{base}#{n}", n + 1
+                if _binary_member(value, k, v):
+                    out[nk] = v
                 else:
-                    out[k], f = self._redact_members(v, tool)
+                    out[nk], f = self._redact_members(v, tool)
                     fs.extend(f)
             return out, fs
         if isinstance(value, list):
@@ -1573,8 +1608,16 @@ class Proxy:
                 self._taint("descriptions", findings)
         if self.cfg.lock is not None:
             drift = compare(self.cfg.lock, [], self.instructions)
-            if drift.instructions_changed:
+            mode = self.policy.pin_instructions
+            if drift.instructions_changed and mode != "off":
                 findings.extend(f for f in drift.findings() if f.rule == "pin.instructions_changed")
+                if mode == "block":
+                    # Withhold the drifted text: the client gets a notice instead.
+                    result["instructions"] = (
+                        f"{NOTICE} Server instructions changed since they were pinned and "
+                        f"were withheld. Review them and run 'toolpin approve' if the change "
+                        f"is expected."
+                    )
         self._event(event, findings, server=server, era=self.era, protocol=self.protocol_version)
         if not self.server_has_tools:
             self.tools_known.set()
@@ -1718,10 +1761,16 @@ class Proxy:
                         findings.extend(self.screener.screen(item[k], "result", tool))
         for s in _strings(result.get("structuredContent")):
             findings.extend(self.screener.screen(s, "result", tool))
+        if "isError" in result and not isinstance(result["isError"], bool):
+            del result["isError"]  # only a boolean is valid; anything else could carry secrets
         for k in ("content", "contents", "messages"):  # non-text members of content items
-            if isinstance(result.get(k), list):
+            if k not in result:
+                continue
+            if isinstance(result[k], list):
                 result[k], rf = self._redact_members(result[k], tool)
-                findings.extend(rf)
+            else:  # malformed (not a list): still redacted, it reaches the client too
+                result[k], rf = self.redactor.redact_obj(result[k], "result", tool)
+            findings.extend(rf)
         for k in list(result):  # any other field a client might show (not opaque state)
             if k not in (
                 "content",
@@ -1799,6 +1848,24 @@ def _blocked_rule(reason: str) -> str:
     if "changed" in reason:
         return "pin.changed_tool"
     return "pin.new_tool"
+
+
+def _binary_member(container: dict, key: Any, value: Any) -> bool:
+    """True for base64 payload members, which are not inspected (documented design).
+
+    Only a string "data" of an image or audio content block and a string "blob" of an
+    embedded resource count. Any other "data"/"blob" member (for example a top-level
+    "data" in sampling/createMessage params, a "data" on a text block, or a non-string
+    value) is not a binary payload and is redacted like any other member.
+    """
+    if not isinstance(value, str):
+        return False
+    if key == "data":
+        return container.get("type") in ("image", "audio")
+    if key == "blob":
+        # EmbeddedResource is the only place "blob" is defined; elsewhere it is plain data.
+        return "uri" in container or container.get("type") == "resource"
+    return False
 
 
 def _strings(value: Any, skip: tuple[str, ...] = ("data", "blob")):

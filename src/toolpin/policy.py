@@ -52,6 +52,15 @@ DEFAULT_SINK_PATTERNS = (
     "*comment*",
     "create_issue",
     "*notify*",
+    # Repository write tools that can publish data where others can read it (pull requests,
+    # issues, files and gists). Prefix patterns only, so read tools such as "list_issues",
+    # "pull_request_read" or "get_gist" are not treated as sinks.
+    "create_pull_request*",
+    "create_or_update_file*",
+    "push_files*",
+    "create_issue*",
+    "add_issue_comment*",
+    "create_gist*",
 )
 # Regex syntax that Python's re accepts but linear-time engines (Rust regex, RE2) do not.
 _NON_PORTABLE_REGEX = re.compile(r"\(\?<?[=!]|\(\?P=|\\[1-9]|\(\?>|\(\?\(|[*+?}]\+")
@@ -168,6 +177,8 @@ class Policy:
     pin_prompts: str = "block"
     pin_resources: str = "block"
     pin_new_resources: str = "allow"
+    # Changed server instructions: flag (report, forward) | block (withhold, send a notice) | off.
+    pin_instructions: str = "flag"
     warnings: list[str] = field(default_factory=list)
     # Stage 4 cross-server flow control (only active with a shared session state).
     # mode None = not set: proxies sharing session state default to "confirm".
@@ -307,8 +318,11 @@ class Policy:
         if cross_trust not in TRUST_TIERS:
             raise PolicyError(f"cross_server.trust must be one of {TRUST_TIERS}")
         pin = data.get("pinning") or {}
-        if not isinstance(pin, dict) or set(pin) - {"prompts", "resources", "new_resources"}:
-            raise PolicyError("pinning: allowed keys are 'prompts', 'resources', 'new_resources'")
+        pin_keys = {"prompts", "resources", "new_resources", "instructions"}
+        if not isinstance(pin, dict) or set(pin) - pin_keys:
+            raise PolicyError(
+                "pinning: allowed keys are 'prompts', 'resources', 'new_resources', 'instructions'"
+            )
         sources = tuple(str(x) for x in taint.get("sources", TAINT_SOURCES))
         if set(sources) - set(TAINT_SOURCES):
             raise PolicyError(f"taint.sources must be a subset of {TAINT_SOURCES}")
@@ -354,6 +368,7 @@ class Policy:
             pin_prompts=_mode(pin.get("prompts"), "block"),
             pin_resources=_mode(pin.get("resources"), "block"),
             pin_new_resources=_mode(pin.get("new_resources"), "allow"),
+            pin_instructions=_mode(pin.get("instructions"), "flag"),
             cross_server_mode=cross_mode,
             cross_server_trust=cross_trust,
             cross_server_servers=dict(cross_servers),
@@ -366,6 +381,7 @@ class Policy:
             ("pin_prompts", PIN_MODES),
             ("pin_resources", PIN_MODES),
             ("pin_new_resources", NEW_RESOURCE_MODES),
+            ("pin_instructions", PIN_MODES),
         ):
             if getattr(pol, key) not in allowed:
                 raise PolicyError(f"{key.replace('_', '.', 1)} must be one of {allowed}")
