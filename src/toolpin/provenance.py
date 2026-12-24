@@ -45,15 +45,21 @@ def sanitize_url(url: str | None) -> str | None:
     """Strip userinfo, query string and fragment from a URL so secrets are never stored."""
     if not url:
         return None
-    parts = urlsplit(url.strip())
-    if not parts.scheme or not parts.hostname:
+    try:
+        parts = urlsplit(url.strip())
+        if not parts.scheme or not parts.hostname:
+            return None
+        host = parts.hostname.lower()
+        if ":" in host:
+            host = f"[{host}]"
+        netloc = f"{host}:{parts.port}" if parts.port is not None else host
+        path = parts.path or "/"
+        return urlunsplit((parts.scheme.lower(), netloc, path, "", ""))
+    except ValueError:
+        # urlsplit (or .hostname/.port) rejects malformed bracketed hosts, invalid IPv6
+        # literals and out-of-range or non-numeric ports. Fail closed like any other URL
+        # that cannot be parsed: record nothing rather than crash or keep the raw value.
         return None
-    host = parts.hostname.lower()
-    if ":" in host:
-        host = f"[{host}]"
-    netloc = f"{host}:{parts.port}" if parts.port is not None else host
-    path = parts.path or "/"
-    return urlunsplit((parts.scheme.lower(), netloc, path, "", ""))
 
 
 def _sha256_file(path: Path) -> str | None:
