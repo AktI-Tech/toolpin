@@ -112,6 +112,20 @@ URL/IP checks and SSE framing live in `conformance/http-proxy.json`.
   server origin metadata (`ecosystem`, `runner`, `package`, `version`, local
   `executable_sha256` / `script_sha256`, sanitized `upstream_url`, optional
   `source_repository`, `attestation`, and `captured_at`).
+- **Optional `provenance.package_sha256` / `provenance.package_hash_status`**: for `npx`,
+  `npm exec`/`npm x` and `uvx`/`uv tool run` launchers with an exact pinned version, a
+  deterministic SHA-256 of the package files found in the local cache, computed offline.
+  npm: `node_modules/<package>` inside `<npm cache>/_npx/<entry>` (`npm_config_cache` or
+  `~/.npm`). uv: the files listed in the distribution's `RECORD` (plus its `dist-info`)
+  inside `<uv cache>/environments-v2` (`UV_CACHE_DIR` or `~/.cache/uv`). `__pycache__` and
+  `*.pyc` are skipped. `package_hash_status` is `hashed`, `unpinned` (no exact version),
+  `absent` (no matching cache entry), `ambiguous` (cached copies differ, for example uv
+  builds for different Python versions) or `unsupported` (`bunx`, `pnpm dlx`, `pipx`).
+  On verification, `pin.provenance_changed` is reported only when the lockfile has a
+  `package_sha256` and the live cache has hashes but none equals it; a missing cache is not
+  drift. If several cached copies exist and one still matches the pinned hash, a tampered
+  sibling copy is not reported. The hash covers what is cached locally, not what the
+  registry published, and dependencies are not included for npm.
 - **Sigstore sidecar bundle** (`toolpin.lock.sigstore.json` by default, or `--bundle FILE`):
   standard Sigstore bundle JSON signing the UTF-8 canonical JSON bytes
   (`toolpin.canonical.canonical_json`) of the parsed lockfile.

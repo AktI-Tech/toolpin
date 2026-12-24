@@ -34,7 +34,11 @@ from toolpin.multicli import (
     cmd_policy,
 )
 from toolpin.policy import Policy, PolicyError
-from toolpin.provenance import compare_provenance, extract_provenance
+from toolpin.provenance import (
+    compare_provenance,
+    extract_provenance,
+    strip_internal_provenance,
+)
 from toolpin.proxy import DEFAULT_MAX_MESSAGE_BYTES, Proxy, ProxyConfig, _tool_text
 from toolpin.sarif import write_sarif
 from toolpin.scancli import cmd_scan_configs, is_config_scan
@@ -378,11 +382,13 @@ def cmd_approve(args: argparse.Namespace, command: list[str]) -> int:
         if not args.no_provenance and (
             command or args.upstream_url or args.source_repo or args.attestation
         ):
-            new["provenance"] = extract_provenance(
-                command or None,
-                upstream_url=args.upstream_url,
-                source_repository=args.source_repo,
-                attestation=args.attestation,
+            new["provenance"] = strip_internal_provenance(
+                extract_provenance(
+                    command or None,
+                    upstream_url=args.upstream_url,
+                    source_repository=args.source_repo,
+                    attestation=args.attestation,
+                )
             )
     write_lock(args.lock, new)
     print(f"updated {args.lock}")
