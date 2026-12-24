@@ -6,6 +6,9 @@ versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **Invisible-character screening now catches the combining grapheme joiner** (`screen.py`): `U+034F` is reported as `screen.zero_width` and removed by `strip_invisible`, like the other default-ignorable characters. `U+FEFF` (BOM) and `U+00AD` (soft hyphen) were already covered; regression tests now cover all three embedded in ASCII, Nepali and Hindi text, and check that clean Devanagari text is not flagged.
+
 ## [0.5.1] - 2026-12-24
 
 ### Added

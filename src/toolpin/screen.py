@@ -25,6 +25,12 @@ MAX_VARIANT_SOURCE = MAX_SCAN_CHARS * 4
 if TYPE_CHECKING:
     from toolpin.classifier import Classifier
 
+# Invisible / default-ignorable format characters reported as ``screen.zero_width``.
+# U+FEFF (BOM) and U+00AD (soft hyphen) are included on purpose: a BOM only means
+# something at byte 0 of a decoded file, and a soft hyphen can mark an optional line
+# break in typeset text, but toolpin screens MCP JSON strings (tool descriptions,
+# results, instructions), where either one embedded in the text is invisible and
+# suspicious.
 ZERO_WIDTH = {
     0x200B,
     0x200C,
@@ -33,6 +39,8 @@ ZERO_WIDTH = {
     0xFEFF,
     0x180E,
     0x00AD,
+    # Combining grapheme joiner: default-ignorable, invisible in rendered text.
+    0x034F,
     0x2061,
     0x2062,
     0x2063,
@@ -58,6 +66,9 @@ def _invisible_kind(text: str, i: int) -> str | None:
         return "variation_selector"
     if cp in ZERO_WIDTH:
         # A ZWJ between two emoji is how emoji sequences are built; that is benign.
+        # Note: in Indic scripts (Devanagari etc.) ZWNJ/ZWJ after a virama (U+094D)
+        # are meaningful: they request an explicit halant or a half-form. They are
+        # still reported here; any Indic-aware exception is left for a separate change.
         if cp == 0x200D and 0 < i < len(text) - 1:
             if _is_emoji(text[i - 1]) and _is_emoji(text[i + 1]):
                 return None
