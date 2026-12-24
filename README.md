@@ -13,7 +13,7 @@ finding is tagged with OWASP MCP Top 10, Agentic (ASI) Top 10 and LLM Top 10 IDs
 Built by **Akai Tek SI Lab / AKT Tech Publishing**. Apache-2.0. Works fully offline, with no
 model and no cloud service, and needs only one dependency (PyYAML).
 
-> Status: **alpha**. 0.5.0 is on PyPI (see [CHANGELOG.md](CHANGELOG.md)). The screening is
+> Status: **alpha**. 0.5.1 is on PyPI (see [CHANGELOG.md](CHANGELOG.md)). The screening is
 > rule-based and will miss attacks; read [Limitations](#limitations) before relying on it.
 
 ## Quick start

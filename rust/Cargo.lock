@@ -228,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-audit"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -238,7 +238,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-canonical"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "serde_json",
  "sha2",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-conformance"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "regex",
  "serde_json",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-findings"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-http"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "base64",
  "regex",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "toolpin-lock"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "regex",
  "serde",
