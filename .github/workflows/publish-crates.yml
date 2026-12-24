@@ -10,7 +10,7 @@
 #   repository owner: AktI-Tech
 #   repository name:  toolpin
 #   workflow filename: publish-crates.yml
-#   environment:      crates-io
+#   environment:      Crates.io
 #
 # Publish order (see rust/README.md):
 #   1. toolpin-canonical, toolpin-findings
@@ -162,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
-      name: crates-io
+      name: Crates.io
       url: https://crates.io/crates/toolpin-canonical
     permissions:
       contents: read
