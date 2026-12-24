@@ -1,0 +1,24 @@
+[package]
+name = "toolpin-audit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/toolpin-audit"
+description = "Hash-chained JSONL audit log record types, canonical serialization, and chain verifier for toolpin."
+readme = "README.md"
+keywords = ["mcp", "security", "audit", "jsonl", "hash-chain"]
+categories = ["security", "cryptography"]
+publish = true
+
+[lints]
+workspace = true
+
+[dependencies]
+toolpin-canonical.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -12,3 +12,6 @@ testenv/.servers/
 testenv/reports/
 fuzz/corpus/
 fuzz/artifacts/
+
+# Rust workspace build output
+/rust/target/

@@ -1,0 +1,25 @@
+[package]
+name = "toolpin-conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Internal language-neutral conformance harness for toolpin Rust crates (not published)."
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+toolpin-canonical.workspace = true
+toolpin-findings.workspace = true
+toolpin-lock.workspace = true
+toolpin-audit.workspace = true
+toolpin-http.workspace = true
+serde_json.workspace = true
+regex.workspace = true
