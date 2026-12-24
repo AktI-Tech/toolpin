@@ -297,8 +297,10 @@ truncation or a full rewrite).
   is available via `--classifier local` (see [docs/classifier.md](docs/classifier.md)).
 - **Pinning is trust-on-first-use.** If a tool is already poisoned when you run `lock`, the
   lockfile pins the poison. Always read `toolpin scan` output and the lockfile diff.
-- Argument rules apply to top-level string arguments only. Path checks are lexical: they
-  don't resolve symlinks on the server's filesystem, and relative paths are rejected.
+- Argument rules apply to top-level string arguments only. Path checks normalise `..` and
+  resolve symlinks on the filesystem of the machine running toolpin, so they only see the
+  server's symlinks for local stdio servers; a symlink can still change between the check
+  and the server opening the path. Relative paths are rejected.
 - Redaction is pattern-based. Unusual secret formats will pass, and some benign strings
   (such as emails in commit logs) are redacted.
 - Fields that are opaque or binary by design pass through unchanged: the multi round-trip

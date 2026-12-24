@@ -27,6 +27,16 @@ versioning.
   `conformance/client-config.json` (`host_permission_cases`) and new screen vectors in
   `conformance/screen.json`.
 
+### Changed
+- **Symlink resolution in path argument rules** (`policy.py`, `path_allowed`): a
+  `path_prefixes` rule now also resolves the argument and each prefix with
+  `os.path.realpath` (the nearest existing parent when the path does not exist yet), so a
+  symlink inside an allowed prefix that points outside it is denied with `policy.arg_path`
+  (the symlink escape behind CVE-2025-53109). The lexical check, which already stopped `..`
+  traversal and colliding prefixes such as `/workspace/projectX` (CVE-2025-53110), still
+  applies. Resolution uses the filesystem of the machine running toolpin, so it is only
+  meaningful for local stdio servers, and it remains check-then-use (TOCTOU).
+
 ### Fixed
 - **Audit head verification crash on non-ASCII `mac`** (`audit.py`, `verify_head_receipt`):
   a signed head receipt whose `signature.mac` contained non-ASCII characters (including lone

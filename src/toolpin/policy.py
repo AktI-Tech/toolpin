@@ -554,19 +554,57 @@ class Policy:
         return Decision(True, f)
 
 
+def _real_posix(path: str) -> str:
+    """Resolve symlinks (and the nearest existing parent) and return a POSIX-style path."""
+    resolved = os.path.realpath(path)
+    if os.sep != "/":  # Windows: compare drive-relative POSIX paths, as the lexical check does
+        resolved = resolved.replace(os.sep, "/")
+        if len(resolved) >= 2 and resolved[1] == ":":
+            resolved = resolved[2:] or "/"
+    return posixpath.normpath(resolved)
+
+
+def _within(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix.rstrip("/") + "/")
+
+
 def path_allowed(value: str, prefixes: list[str]) -> bool:
-    """Allow only absolute paths that stay inside one of the prefixes after normalisation."""
+    """Allow only absolute paths that stay inside one of the prefixes after normalisation.
+
+    Both the path as written and the path with symlinks resolved must stay inside a prefix
+    (each prefix is resolved the same way). The lexical check stops ``..`` traversal and
+    colliding prefixes such as ``/workspace/projectX``; resolving with ``os.path.realpath``
+    denies a symlink inside an allowed prefix that points outside it. For a path that does
+    not exist yet, the nearest existing parent is resolved. A path written outside every
+    prefix is allowed only when it resolves inside a resolved prefix (for example the prefix
+    is configured through a symlink).
+
+    Limits: resolution reads the filesystem of the machine running toolpin, so it is only
+    meaningful for local stdio servers that share that filesystem (for remote servers a path
+    that does not exist locally is checked lexically). It is check-then-use: a symlink can
+    still be swapped between this check and the server opening the path (TOCTOU).
+    """
     if "\x00" in value:
         return False
     expanded = os.path.expanduser(value)
     if not expanded.startswith("/"):
         return False  # relative paths are ambiguous: the server's cwd is unknown
     norm = posixpath.normpath(expanded)
-    for p in prefixes:
-        pnorm = posixpath.normpath(os.path.expanduser(p))
-        if norm == pnorm or norm.startswith(pnorm.rstrip("/") + "/"):
-            return True
-    return False
+    pnorms = [posixpath.normpath(os.path.expanduser(p)) for p in prefixes]
+    candidates = [pnorm for pnorm in pnorms if _within(norm, pnorm)]
+    if candidates:
+        try:
+            real = _real_posix(norm)
+            return any(_within(real, _real_posix(pnorm)) for pnorm in candidates)
+        except (OSError, ValueError):
+            return False  # unresolvable paths fail closed
+    # Written outside every prefix: allow only when the path reaches an allowed prefix
+    # through a symlink (for example /alias/a.txt where /alias -> /allowed).
+    try:
+        real = _real_posix(norm)
+        return any(pnorm.startswith("/") and _within(real, _real_posix(pnorm)) for pnorm in pnorms)
+    except (OSError, ValueError):
+        return False  # unresolvable paths (for example embedded NULs) fail closed
 
 
 def url_host_allowed(value: str, hosts: list[str]) -> bool:
