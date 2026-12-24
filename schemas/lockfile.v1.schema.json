@@ -232,7 +232,7 @@
     },
     "provenance": {
       "type": "object",
-      "description": "Optional server package provenance metadata (secret-free; ecosystem, runner, package/version, local executable/script SHA-256, sanitized upstream URL, optional source repo and attestation).",
+      "description": "Optional server package provenance metadata (secret-free; ecosystem, runner, package/version, local executable/script SHA-256, sanitized upstream URL, optional source repo and attestation, optional cached package-content SHA-256 and its status).",
       "additionalProperties": false,
       "required": [
         "ecosystem",
@@ -321,6 +321,33 @@
         },
         "captured_at": {
           "type": "string"
+        },
+        "package_sha256": {
+          "description": "Optional SHA-256 of the locally cached package contents for a pinned npx/npm/uvx launcher (null when not verifiable offline).",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "package_hash_status": {
+          "description": "Why package_sha256 is or is not recorded: hashed, unpinned, absent (no unique local cache entry), ambiguous (cached copies differ) or unsupported (launcher cache not supported).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "hashed",
+            "unpinned",
+            "absent",
+            "ambiguous",
+            "unsupported",
+            null
+          ]
         }
       }
     }

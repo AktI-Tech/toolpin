@@ -385,7 +385,7 @@ pub fn compare_provenance(
             ));
         }
     }
-    for opt in ["source_repository", "attestation"] {
+    for opt in ["source_repository", "attestation", "package_sha256"] {
         let want = pinned.get(opt);
         let got = live.get(opt);
         let present = |v: Option<&Value>| !matches!(v, None | Some(Value::Null));

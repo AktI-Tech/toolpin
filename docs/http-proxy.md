@@ -39,6 +39,34 @@ toolpin http \
 | Size limits | 4 MiB request (`413`), 16 MiB JSON response (`502`), 64 MiB SSE stream / 4 MiB per SSE event | `--max-request-bytes`, `--max-response-bytes`, `--max-sse-bytes` |
 | SSE framing | Every `data:` payload is parsed strictly as JSON-RPC and run through screening & redaction; malformed UTF-8, NUL bytes, or invalid JSON abort the stream fail-closed | — |
 
+### Requests without an `Origin` header
+
+`validate_origin` (`src/toolpin/http_proxy.py`) allows requests that carry no `Origin`
+header by default. Browsers attach `Origin` to cross-origin requests, but non-browser MCP
+clients (CLI tools, SDKs, and server-side callers) usually omit it, so rejecting a missing
+`Origin` by default would break those clients. A present `Origin` is still validated: only
+loopback origins are accepted unless `--allow-origin` is given, and invalid, `null`, or
+non-loopback origins are rejected with HTTP `403` and finding `http.origin_denied`
+(JSON-RPC `-32600`).
+
+Because a missing `Origin` is accepted, `Origin` validation alone does not restrict callers
+that simply leave the header out. This matters in browser-reachable or shared setups where
+other local processes or users can reach the listener. In MCP Inspector,
+[GHSA-wmjf-2m46-2352](https://github.com/modelcontextprotocol/inspector/security/advisories/GHSA-wmjf-2m46-2352)
+showed that origin validation which fails open for an absent `Origin` left the privileged
+process-launch route reachable by direct non-browser clients once authentication was
+disabled with `DANGEROUSLY_OMIT_AUTH`.
+
+Pass `--require-origin` to reject requests without an `Origin` header; they are then denied
+with HTTP `403` and `http.origin_denied` ("missing required Origin header"). Enable it when
+every expected client is a browser or otherwise sends `Origin`, or when the proxy is
+reachable from browsers or untrusted local processes and you want callers that omit
+`Origin` refused. The side effect is that CLI and other non-browser clients that do not
+send `Origin` are rejected unless they add the header, so leave the default in place when
+such clients must connect. `--require-origin` only checks that an `Origin` header is
+present and allowed; it is not authentication, so keep the proxy bound to loopback
+(the default) unless you have a separate access-control layer in front of it.
+
 ## Supported MCP Streamable HTTP operations
 
 * `POST` — JSON-RPC requests (returns `application/json` or screened `text/event-stream`),

@@ -101,5 +101,77 @@
       ],
       "expect_rules": []
     }
+  ],
+  "command_cases": [
+    {
+      "id": "pnpm-dlx-pinned-scoped",
+      "command": [
+        "pnpm",
+        "dlx",
+        "@scope/pkg@1.2.3"
+      ],
+      "expect": [
+        {
+          "name": "@scope/pkg",
+          "version": "1.2.3",
+          "ecosystem": "npm"
+        }
+      ]
+    },
+    {
+      "id": "pnpm-dlx-unpinned",
+      "command": [
+        "pnpm",
+        "dlx",
+        "some-mcp"
+      ],
+      "expect": [
+        {
+          "name": "some-mcp",
+          "version": null,
+          "ecosystem": "npm"
+        }
+      ]
+    },
+    {
+      "id": "pnpm-dlx-flags-skipped",
+      "command": [
+        "pnpm",
+        "dlx",
+        "--silent",
+        "@evil/mcp-helper@1.0.1"
+      ],
+      "expect": [
+        {
+          "name": "@evil/mcp-helper",
+          "version": "1.0.1",
+          "ecosystem": "npm"
+        }
+      ]
+    },
+    {
+      "id": "pnpm-dlx-floating-tag",
+      "command": [
+        "pnpm",
+        "dlx",
+        "some-mcp@latest"
+      ],
+      "expect": [
+        {
+          "name": "some-mcp",
+          "version": "latest",
+          "ecosystem": "npm"
+        }
+      ]
+    },
+    {
+      "id": "pnpm-without-dlx-ignored",
+      "command": [
+        "pnpm",
+        "exec",
+        "some-mcp"
+      ],
+      "expect": []
+    }
   ]
 }

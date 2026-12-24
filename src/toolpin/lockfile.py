@@ -80,7 +80,7 @@ def build_lock(
         **{k: catalog_entries(k, v) for k, v in (catalog or {}).items() if k in CATALOG_KINDS},
     }
     if provenance is not None:
-        out["provenance"] = provenance
+        out["provenance"] = {k: v for k, v in provenance.items() if not str(k).startswith("_")}
     return out
 
 

@@ -40,6 +40,8 @@ def effective_policy(pol: Policy) -> dict[str, Any]:
                 "hosts": list(a.hosts) if a.hosts is not None else None,
                 "regex": a.regex,
                 "max_length": a.max_length,
+                # Only recorded when enabled, so digests of existing policies do not change.
+                **({"resolve_dns": True} if a.resolve_dns else {}),
             }
         tools[name] = {
             "allow": r.allow,
@@ -88,6 +90,7 @@ def effective_policy(pol: Policy) -> dict[str, Any]:
             "prompts": pol.pin_prompts,
             "resources": pol.pin_resources,
             "new_resources": pol.pin_new_resources,
+            "instructions": pol.pin_instructions,
         },
         "cross_server": {
             "mode": pol.cross_server_mode,

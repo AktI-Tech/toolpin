@@ -1,0 +1,228 @@
+# Publish the Rust crates in rust/ to crates.io with Trusted Publishing (OIDC).
+# No long-lived crates.io API token is stored in GitHub secrets.
+#
+# Runs when a GitHub release is *published* (draft releases do not trigger it),
+# or manually via workflow_dispatch with "Use workflow from" set to a vX.Y.Z tag.
+# Pull requests that touch rust/ or this file run only the checks job.
+#
+# Requires a Trusted Publishing configuration on *each* of the 5 crates on
+# crates.io (Settings -> Trusted Publishing -> GitHub):
+#   repository owner: AktI-Tech
+#   repository name:  toolpin
+#   workflow filename: publish-crates.yml
+#   environment:      crates-io
+#
+# Publish order (see rust/README.md):
+#   1. toolpin-canonical, toolpin-findings
+#   2. toolpin-lock, toolpin-audit   (after batch 1 is on index.crates.io)
+#   3. toolpin-http                 (after batch 2 is on index.crates.io)
+# toolpin-conformance is never published (publish = false).
+name: publish-crates
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/publish-crates.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-crates-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CRATES_USER_AGENT: "toolpin-publish-crates (https://github.com/AktI-Tech/toolpin)"
+  PUBLISHABLE_CRATES: "toolpin-canonical toolpin-findings toolpin-lock toolpin-audit toolpin-http"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      pending: ${{ steps.version.outputs.pending }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Rust components
+        run: rustup component add rustfmt clippy
+      - run: cargo fmt --manifest-path rust/Cargo.toml --all --check
+      - run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
+      - name: Check release tag matches the Rust workspace version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd rust
+          meta="$(cargo metadata --locked --no-deps --format-version 1)"
+          versions="$(jq -r '.packages[] | select(.name != "toolpin-conformance") | .version' <<<"$meta" | sort -u)"
+          if [ "$(wc -l <<<"$versions")" -ne 1 ]; then
+            echo "::error::Publishable crates do not share one version: $versions"
+            exit 1
+          fi
+          version="$versions"
+          # toolpin-conformance must stay unpublishable.
+          conf_publish="$(jq -r '.packages[] | select(.name == "toolpin-conformance") | .publish | tostring' <<<"$meta")"
+          if [ "$conf_publish" != "[]" ]; then
+            echo "::error::toolpin-conformance must keep publish = false (got publish=$conf_publish)"
+            exit 1
+          fi
+          for c in $PUBLISHABLE_CRATES; do
+            if ! jq -e --arg c "$c" '.packages[] | select(.name == $c)' <<<"$meta" >/dev/null; then
+              echo "::error::Expected crate $c not found in rust/ workspace"
+              exit 1
+            fi
+          done
+          echo "Rust workspace version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "Pull request: skipping tag check and crates.io lookup."
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+          else
+            echo "::error::workflow_dispatch must be run with 'Use workflow from' set to a vX.Y.Z tag (got $REF_TYPE $REF_NAME)."
+            exit 1
+          fi
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::Release tag '$tag' does not match Rust workspace version '$version' (expected tag 'v$version'). Refusing to publish."
+            exit 1
+          fi
+          echo "Tag $tag matches Rust workspace version $version."
+
+          # Skip versions that are already on crates.io so re-runs and releases
+          # that do not change the Rust crates finish cleanly instead of failing
+          # on "crate version already uploaded".
+          pending=""
+          for c in $PUBLISHABLE_CRATES; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -A "$CRATES_USER_AGENT" \
+              "https://crates.io/api/v1/crates/$c/$version")"
+            case "$code" in
+              200) echo "$c $version is already on crates.io; will skip." ;;
+              404) echo "$c $version is not on crates.io yet; will publish."; pending="$pending $c" ;;
+              *) echo "::error::Unexpected HTTP $code from crates.io for $c $version"; exit 1 ;;
+            esac
+          done
+          echo "pending=$(echo $pending)" >> "$GITHUB_OUTPUT"
+      - name: Package each publishable crate (dry run)
+        # Only on pull requests: once a dependency version is on crates.io with
+        # different contents, a dry run against the registry could fail spuriously.
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          for c in $PUBLISHABLE_CRATES; do
+            cargo publish --manifest-path rust/Cargo.toml --locked --dry-run -p "$c"
+          done
+          if cargo publish --manifest-path rust/Cargo.toml --locked --dry-run -p toolpin-conformance 2>/dev/null; then
+            echo "::error::toolpin-conformance appears publishable; it must keep publish = false"
+            exit 1
+          fi
+          echo "toolpin-conformance is not publishable, as expected."
+
+  publish:
+    needs: checks
+    if: >-
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      needs.checks.outputs.pending != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/toolpin-canonical
+    permissions:
+      contents: read
+      id-token: write   # required for Trusted Publishing (OIDC)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Authenticate with crates.io (Trusted Publishing)
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          VERSION: ${{ needs.checks.outputs.version }}
+          PENDING: ${{ needs.checks.outputs.pending }}
+        run: |
+          set -euo pipefail
+
+          is_pending() {
+            [[ " $PENDING " == *" $1 "* ]]
+          }
+
+          publish_crate() {
+            local c="$1"
+            if ! is_pending "$c"; then
+              echo "$c $VERSION already published; skipping."
+              return 0
+            fi
+            echo "Publishing $c $VERSION"
+            cargo publish --manifest-path rust/Cargo.toml --locked -p "$c"
+          }
+
+          index_path() {
+            local n="$1"
+            case "${#n}" in
+              1) echo "1/$n" ;;
+              2) echo "2/$n" ;;
+              3) echo "3/${n:0:1}/$n" ;;
+              *) echo "${n:0:2}/${n:2:2}/$n" ;;
+            esac
+          }
+
+          # Wait until $VERSION of crate $1 is visible in the sparse index, so the
+          # next batch can resolve it as a dependency. Bounded: 60 x 10s.
+          wait_indexed() {
+            local c="$1" url="https://index.crates.io/$(index_path "$1")"
+            for i in $(seq 1 60); do
+              if curl -sSf -A "$CRATES_USER_AGENT" "$url" 2>/dev/null \
+                   | jq -e --arg v "$VERSION" 'select(.vers == $v and (.yanked | not))' >/dev/null; then
+                echo "$c $VERSION is on index.crates.io."
+                return 0
+              fi
+              echo "Waiting for $c $VERSION on index.crates.io ($i/60)..."
+              sleep 10
+            done
+            echo "::error::Timed out waiting for $c $VERSION on index.crates.io"
+            return 1
+          }
+
+          echo "Crates to publish at $VERSION:$PENDING"
+
+          # Batch 1: no internal dependencies.
+          publish_crate toolpin-canonical
+          publish_crate toolpin-findings
+          wait_indexed toolpin-canonical
+          wait_indexed toolpin-findings
+
+          # Batch 2: depend on batch 1.
+          publish_crate toolpin-lock
+          publish_crate toolpin-audit
+          wait_indexed toolpin-lock
+          wait_indexed toolpin-audit
+
+          # Batch 3: depends on toolpin-findings.
+          publish_crate toolpin-http
+          wait_indexed toolpin-http
+
+          echo "Done. toolpin-conformance is never published."
+          # The auth action's post step revokes the short-lived token when the job ends.
