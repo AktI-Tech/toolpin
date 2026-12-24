@@ -62,6 +62,11 @@
                 "max_length": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "resolve_dns": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Only with hosts: also resolve the URL host (DNS lookup) and deny it when any resolved address is private, loopback, link-local or a cloud metadata address, or when the lookup fails. Default false. Check-then-use: the server resolves the name again when it connects."
                 }
               }
             }
@@ -319,6 +324,22 @@
             "allow",
             "flag",
             "block"
+          ]
+        },
+        "instructions": {
+          "description": "Changed server instructions: flag (default) reports and forwards them, block withholds them and sends a notice, off ignores the change",
+          "anyOf": [
+            {
+              "enum": [
+                "block",
+                "flag",
+                "off"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
           ]
         }
       }

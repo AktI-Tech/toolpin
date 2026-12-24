@@ -182,7 +182,7 @@ class Redactor:
     def redact_obj(
         self, obj: Any, location: str = "result", tool: str | None = None
     ) -> tuple[Any, list[Finding]]:
-        """Recursively redact every string inside a JSON-like value."""
+        """Recursively redact every string inside a JSON-like value, object keys included."""
         findings: list[Finding] = []
 
         def walk(v: Any) -> Any:
@@ -193,7 +193,19 @@ class Redactor:
             if isinstance(v, list):
                 return [walk(x) for x in v]
             if isinstance(v, dict):
-                return {k: walk(x) for k, x in v.items()}
+                out: dict[Any, Any] = {}
+                for k, x in v.items():
+                    # Secrets and PII can hide in object keys too (found by the relay fuzzer).
+                    nk = k
+                    if isinstance(k, str):
+                        nk, f = self.redact_text(k, location, tool)
+                        findings.extend(f)
+                        if nk != k:
+                            base, n = nk, 2
+                            while nk in out or nk in v:
+                                nk, n = f"{base}#{n}", n + 1
+                    out[nk] = walk(x)
+                return out
             return v
 
         return walk(obj), findings
