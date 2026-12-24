@@ -89,7 +89,16 @@ class ConfirmTokens:
         if rest.count(".") != 1:
             return "malformed confirmation token"
         body, mac = rest.split(".")
-        if not hmac.compare_digest(mac, self._mac(body)):
+        # Compare bytes: hmac.compare_digest raises TypeError on str values with non-ASCII
+        # characters, and requestState is attacker-controlled. A non-ASCII mac can never
+        # match the base64url signature toolpin mints.
+        try:
+            expected = self._mac(body).encode("ascii")
+            claimed = mac.encode("utf-8", "surrogatepass")
+        except UnicodeEncodeError:
+            # A lone surrogate in the payload part cannot come from a minted token.
+            return "confirmation token signature is invalid"
+        if not hmac.compare_digest(expected, claimed):
             return "confirmation token signature is invalid"
         try:
             payload = json.loads(_unb64(body))
