@@ -41,6 +41,11 @@ versioning.
   signature is now compared as bytes, so such tokens are rejected with
   "confirmation token signature is invalid" (`confirm.invalid_state`). Valid tokens verify
   unchanged.
+- **Secret/PII leak through `result.resultType`** (`proxy.py`): a server response whose
+  `result.resultType` was anything other than `"complete"` or `"input_required"` reached the
+  client verbatim, because `resultType` is skipped by result redaction. Unknown
+  `resultType` values are now dropped (clients treat a missing `resultType` as
+  `"complete"`). Found by the relay-server fuzzer (crash-6052-02).
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
