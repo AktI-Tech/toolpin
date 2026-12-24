@@ -28,6 +28,17 @@ versioning.
   `--require-clean-advisories`: a match is a warning by default, and with
   `--require-clean-advisories` the launch is refused (exit 2) on a match, a missing, unreadable or
   empty bundle, or a failed `MAL-0000-CANARY` positive control.
+
+- **Cached package-content hashes in provenance** (`provenance.py`): for `npx`, `npm exec`
+  and `uvx`/`uv tool run` launchers pinned to an exact version, provenance records
+  `package_sha256`, a deterministic SHA-256 of the package files in the local npx cache
+  (`<npm cache>/_npx`) or uv cache (`environments-v2`), plus `package_hash_status`
+  (`hashed`, `unpinned`, `absent`, `ambiguous`, `unsupported`). Lookups are offline. A
+  changed cached package is reported as `pin.provenance_changed`; a missing cache is not
+  treated as drift. `schemas/lockfile.v1.schema.json` gains the two optional fields, so old
+  lockfiles stay valid, and the Rust lock crate compares `package_sha256` the same way when
+  both sides have one.
+
 - **Obfuscation-aware injection screening** (`screen.py`, `screen_variants.py`): before
   phrase matching, the screen also reads variants with single-letter separators collapsed
   (`i.g.n.o.r.e`, `i-g-n-o-r-e`, `i_g_n_o_r_e`, `i g n o r e` with wider word gaps),

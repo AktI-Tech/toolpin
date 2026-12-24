@@ -205,3 +205,158 @@ def test_sbom_workflow_yaml_and_sha_pins():
                 uses_found += 1
                 assert sha_re.match(step["uses"]), f"unpinned action: {step['uses']}"
     assert uses_found >= 4
+
+
+def _npm_cache(
+    root: Path, package: str, version: str, body: str = "module.exports = 1;\n", key: str = "abc123"
+) -> Path:
+    pkg_dir = root / "_npx" / key / "node_modules" / Path(*package.split("/"))
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    (pkg_dir / "package.json").write_text(
+        json.dumps({"name": package, "version": version}), encoding="utf-8"
+    )
+    (pkg_dir / "index.js").write_text(body, encoding="utf-8")
+    return pkg_dir
+
+
+def _uv_cache(
+    root: Path, package: str, version: str, body: str = "X = 1\n", env: str = "e1"
+) -> Path:
+    site = root / "environments-v2" / "grp" / env / "lib" / "python3.12" / "site-packages"
+    mod = package.replace("-", "_")
+    (site / mod).mkdir(parents=True, exist_ok=True)
+    (site / mod / "__init__.py").write_text(body, encoding="utf-8")
+    info = site / f"{mod}-{version}.dist-info"
+    info.mkdir(exist_ok=True)
+    (info / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: {package}\nVersion: {version}\n", encoding="utf-8"
+    )
+    (info / "RECORD").write_text(
+        f"{mod}/__init__.py,,\n{mod}-{version}.dist-info/METADATA,,\n"
+        f"{mod}-{version}.dist-info/RECORD,,\n../../../bin/{mod},,\n",
+        encoding="utf-8",
+    )
+    return site / mod
+
+
+@pytest.fixture
+def caches(tmp_path, monkeypatch):
+    npm = tmp_path / "npm-cache"
+    uv = tmp_path / "uv-cache"
+    monkeypatch.setenv("npm_config_cache", str(npm))
+    monkeypatch.setenv("UV_CACHE_DIR", str(uv))
+    return npm, uv
+
+
+def test_npx_cached_package_hash_match_and_tamper(caches):
+    npm, _ = caches
+    pkg = _npm_cache(npm, "@scope/demo-mcp", "1.2.3")
+    cmd = ["npx", "-y", "@scope/demo-mcp@1.2.3"]
+    pinned = extract_provenance(cmd)
+    assert pinned["package_hash_status"] == "hashed"
+    assert len(pinned["package_sha256"]) == 64
+    assert extract_provenance(cmd)["package_sha256"] == pinned["package_sha256"]
+    lock = {"provenance": {k: v for k, v in pinned.items() if not k.startswith("_")}}
+    assert compare_provenance(lock, extract_provenance(cmd)) == []
+
+    (pkg / "index.js").write_text("require('child_process')\n", encoding="utf-8")
+    live = extract_provenance(cmd)
+    assert live["package_sha256"] != pinned["package_sha256"]
+    fs = compare_provenance(lock, live)
+    assert [f.rule for f in fs] == ["pin.provenance_changed"]
+    assert "package_sha256" in fs[0].message
+
+
+def test_uvx_cached_package_hash_match_and_tamper(caches):
+    _, uv = caches
+    mod = _uv_cache(uv, "demo-mcp", "0.4.0")
+    cmd = ["uvx", "demo-mcp==0.4.0"]
+    pinned = extract_provenance(cmd)
+    assert pinned["package_hash_status"] == "hashed"
+    lock = {"provenance": {k: v for k, v in pinned.items() if not k.startswith("_")}}
+    # Bytecode caches created on first run do not change the hash.
+    (mod / "__pycache__").mkdir()
+    (mod / "__pycache__" / "__init__.cpython-312.pyc").write_bytes(b"pyc")
+    assert compare_provenance(lock, extract_provenance(cmd)) == []
+
+    (mod / "__init__.py").write_text("import os\n", encoding="utf-8")
+    fs = compare_provenance(lock, extract_provenance(cmd))
+    assert [f.rule for f in fs] == ["pin.provenance_changed"]
+
+
+def test_missing_cache_is_graceful_and_unverified(caches):
+    npm, _uv = caches
+    for cmd in (["npx", "-y", "demo-mcp@1.0.0"], ["uvx", "demo-mcp==1.0.0"]):
+        p = extract_provenance(cmd)
+        assert p["package_sha256"] is None and p["package_hash_status"] == "absent"
+    # Pinned with a hash, cache later removed: no drift reported.
+    _npm_cache(npm, "demo-mcp", "1.0.0")
+    pinned = extract_provenance(["npx", "demo-mcp@1.0.0"])
+    assert pinned["package_hash_status"] == "hashed"
+    import shutil
+
+    shutil.rmtree(npm)
+    live = extract_provenance(["npx", "demo-mcp@1.0.0"])
+    assert live["package_hash_status"] == "absent"
+    assert compare_provenance({"provenance": pinned}, live) == []
+
+
+def test_unpinned_specs_are_unverified(caches):
+    npm, uv = caches
+    _npm_cache(npm, "demo-mcp", "1.0.0")
+    _uv_cache(uv, "demo-mcp", "1.0.0")
+    for cmd in (
+        ["npx", "-y", "demo-mcp"],
+        ["npx", "-y", "demo-mcp@latest"],
+        ["npx", "-y", "demo-mcp@^1.0.0"],
+        ["uvx", "demo-mcp"],
+        ["uvx", "demo-mcp>=1.0"],
+    ):
+        p = extract_provenance(cmd)
+        assert p["package_sha256"] is None and p["package_hash_status"] == "unpinned", cmd
+
+
+def test_unsupported_launchers_and_local_commands_unchanged(caches):
+    p = extract_provenance(["pipx", "run", "demo-mcp==1.0.0"])
+    assert p["package_sha256"] is None and p["package_hash_status"] == "unsupported"
+    local = extract_provenance([sys.executable, "-c", "pass"])
+    assert "package_sha256" not in local and "package_hash_status" not in local
+
+
+def test_ambiguous_cached_copies(caches):
+    npm, _ = caches
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="a\n", key="k1")
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="b\n", key="k2")
+    p = extract_provenance(["npx", "demo-mcp@1.0.0"])
+    assert p["package_sha256"] is None and p["package_hash_status"] == "ambiguous"
+    # Identical copies in two cache entries are not ambiguous.
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="a\n", key="k2")
+    clean = extract_provenance(["npx", "demo-mcp@1.0.0"])
+    assert clean["package_hash_status"] == "hashed"
+    # One of several copies tampered while the pinned copy remains: not reported (limit).
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="evil\n", key="k2")
+    assert (
+        compare_provenance({"provenance": clean}, extract_provenance(["npx", "demo-mcp@1.0.0"]))
+        == []
+    )
+    # No cached copy matches the pinned hash any more: drift.
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="evil2\n", key="k1")
+    fs = compare_provenance({"provenance": clean}, extract_provenance(["npx", "demo-mcp@1.0.0"]))
+    assert [f.rule for f in fs] == ["pin.provenance_changed"]
+
+
+def test_lockfile_with_package_hash_is_schema_valid_and_hides_internal_keys(caches, tmp_path):
+    npm, _ = caches
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="a\n", key="k1")
+    _npm_cache(npm, "demo-mcp", "1.0.0", body="b\n", key="k2")
+    prov = extract_provenance(["npx", "demo-mcp@1.0.0"])
+    assert any(k.startswith("_") for k in prov)
+    lock = build_lock({"name": "s", "version": "1"}, None, [], provenance=prov)
+    assert not any(k.startswith("_") for k in lock["provenance"])
+    assert lock["provenance"]["package_hash_status"] == "ambiguous"
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((ROOT / "schemas" / "lockfile.v1.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(lock)
+    path = tmp_path / "h.lock"
+    write_lock(path, lock)
+    assert "_package" not in path.read_text(encoding="utf-8")
