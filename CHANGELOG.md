@@ -27,6 +27,16 @@ versioning.
   `conformance/client-config.json` (`host_permission_cases`) and new screen vectors in
   `conformance/screen.json`.
 
+- **`pinning.instructions` policy setting** (`block | flag | off`, default `flag`): controls
+  what the proxy does when server `instructions` differ from the lockfile. `flag` keeps the
+  current behaviour (forward them and report `pin.instructions_changed`), `block` withholds
+  them and forwards a `[toolpin]` notice instead (still reported), and `off` forwards them
+  without the drift finding. Only applies when a lockfile is in use.
+- **Repository write tools in the default taint sinks** (`DEFAULT_SINK_PATTERNS`):
+  `create_pull_request*`, `create_or_update_file*`, `push_files*`, `create_issue*`,
+  `add_issue_comment*` and `create_gist*`. Read tools such as `list_issues` and
+  `pull_request_read` are not sinks. A custom `taint.sinks` list still replaces the defaults.
+
 ### Fixed
 - **Audit head verification crash on non-ASCII `mac`** (`audit.py`, `verify_head_receipt`):
   a signed head receipt whose `signature.mac` contained non-ASCII characters (including lone
