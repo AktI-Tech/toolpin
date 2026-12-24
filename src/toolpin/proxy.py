@@ -1573,8 +1573,16 @@ class Proxy:
                 self._taint("descriptions", findings)
         if self.cfg.lock is not None:
             drift = compare(self.cfg.lock, [], self.instructions)
-            if drift.instructions_changed:
+            mode = self.policy.pin_instructions
+            if drift.instructions_changed and mode != "off":
                 findings.extend(f for f in drift.findings() if f.rule == "pin.instructions_changed")
+                if mode == "block":
+                    # Withhold the drifted text: the client gets a notice instead.
+                    result["instructions"] = (
+                        f"{NOTICE} Server instructions changed since they were pinned and "
+                        f"were withheld. Review them and run 'toolpin approve' if the change "
+                        f"is expected."
+                    )
         self._event(event, findings, server=server, era=self.era, protocol=self.protocol_version)
         if not self.server_has_tools:
             self.tools_known.set()

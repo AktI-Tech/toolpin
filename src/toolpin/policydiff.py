@@ -88,6 +88,7 @@ def effective_policy(pol: Policy) -> dict[str, Any]:
             "prompts": pol.pin_prompts,
             "resources": pol.pin_resources,
             "new_resources": pol.pin_new_resources,
+            "instructions": pol.pin_instructions,
         },
         "cross_server": {
             "mode": pol.cross_server_mode,
