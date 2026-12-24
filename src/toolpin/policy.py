@@ -6,6 +6,7 @@ import fnmatch
 import os
 import posixpath
 import re
+import socket
 import threading
 import time
 from collections import deque
@@ -76,6 +77,9 @@ class ArgRule:
     hosts: list[str] | None = None
     regex: str | None = None
     max_length: int | None = None
+    # hosts rules only: also resolve the URL host and deny private/loopback/link-local/
+    # metadata addresses (opt-in; performs a DNS lookup).
+    resolve_dns: bool = False
 
 
 @dataclass
@@ -241,7 +245,13 @@ class Policy:
                 araw = araw or {}
                 if not isinstance(araw, dict):
                     raise PolicyError(f"tools.{name}.args.{aname} must be a mapping")
-                unknown = set(araw) - {"path_prefixes", "hosts", "regex", "max_length"}
+                unknown = set(araw) - {
+                    "path_prefixes",
+                    "hosts",
+                    "regex",
+                    "max_length",
+                    "resolve_dns",
+                }
                 if unknown:
                     keys = sorted(map(str, unknown))
                     raise PolicyError(f"tools.{name}.args.{aname}: unknown keys {keys}")
@@ -258,6 +268,9 @@ class Policy:
                     hosts=araw.get("hosts"),
                     regex=araw.get("regex"),
                     max_length=araw.get("max_length"),
+                    resolve_dns=_parse_resolve_dns(
+                        araw.get("resolve_dns", False), f"tools.{name}.args.{aname}.resolve_dns"
+                    ),
                 )
             tools[str(name)] = ToolRule(
                 allow=bool(raw.get("allow", True)),
@@ -540,6 +553,16 @@ class Policy:
                 return deny("policy.arg_path", f"path '{value}' is outside allowed prefixes", value)
             if arule.hosts is not None and not url_host_allowed(value, arule.hosts):
                 return deny("policy.arg_host", f"URL host not in allowlist: {value}", value)
+            if (
+                arule.hosts is not None
+                and arule.resolve_dns
+                and not url_host_resolves_public(value)
+            ):
+                return deny(
+                    "policy.arg_host",
+                    f"URL host resolves to a non-public address or could not be resolved: {value}",
+                    value,
+                )
             if arule.regex is not None and not re.fullmatch(arule.regex, value):
                 return deny(
                     "policy.arg_regex", f"argument '{aname}' does not match policy pattern", value
@@ -634,6 +657,45 @@ def url_host_allowed(value: str, hosts: list[str]) -> bool:
         return False
     host = parts.hostname.lower().rstrip(".")
     return any(fnmatch.fnmatchcase(host, h.lower()) and _wild_ok(host, h.lower()) for h in hosts)
+
+
+def _parse_resolve_dns(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise PolicyError(f"{name} must be true or false")
+    return value
+
+
+def url_host_resolves_public(value: str, resolver=None) -> bool:
+    """Opt-in DNS check for ``hosts`` rules: True only if every resolved address is public.
+
+    Resolves the URL host with ``socket.getaddrinfo`` (or ``resolver``) and checks each
+    address with ``validate_ip`` from ``toolpin.http_proxy``, which rejects private,
+    loopback, link-local, CGNAT, metadata and other non-public IPv4/IPv6 ranges, including
+    IPv4-mapped IPv6. Fails closed when the host does not resolve or has no addresses.
+
+    Limits: the lookup adds latency and needs network/DNS access. It is check-then-use: the
+    server resolves the name again when it connects, so a DNS rebinding answer can still
+    change between this check and that connection.
+    """
+    try:
+        parts = urlsplit(value.strip())
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    # Imported lazily: toolpin.http_proxy imports toolpin.proxy, which imports this module.
+    from toolpin.http_proxy import validate_ip
+
+    lookup = resolver or socket.getaddrinfo
+    try:
+        infos = lookup(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError, ValueError):
+        return False
+    addresses = [info[4][0] for info in infos if info[4]]
+    if not addresses:
+        return False
+    return all(validate_ip(str(addr)) is None for addr in addresses)
 
 
 def _wild_ok(host: str, pattern: str) -> bool:

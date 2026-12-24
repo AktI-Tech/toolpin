@@ -7,6 +7,16 @@ versioning.
 ## [Unreleased]
 
 ### Added
+- **Opt-in DNS check for URL host argument rules** (`policy.py`, `resolve_dns: true` on an
+  argument rule that has `hosts`; `schemas/policy.v1.schema.json`): the URL host is resolved
+  and the call is denied with `policy.arg_host` when any resolved address is private,
+  loopback, link-local, CGNAT or a cloud metadata address (checked with the HTTP proxy's
+  `validate_ip`), or when the lookup fails or returns no address. Default `false`, so no
+  DNS lookups happen unless enabled. The lookup adds latency and is check-then-use: the
+  server resolves the name again when it connects, so DNS rebinding between the check and
+  that connection (the class of problem behind CVE-2025-66414 and CVE-2025-66416) is not
+  prevented. Enabling it changes the policy digest; policies that leave it off keep theirs.
+
 - **Obfuscation-aware injection screening** (`screen.py`, `screen_variants.py`): before
   phrase matching, the screen also reads variants with single-letter separators collapsed
   (`i.g.n.o.r.e`, `i-g-n-o-r-e`, `i_g_n_o_r_e`, `i g n o r e` with wider word gaps),
