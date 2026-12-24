@@ -80,6 +80,37 @@
       "expect_rules": [
         "sandbox.env_passthru_risk"
       ]
+    },
+    {
+      "id": "accept-loopback-network",
+      "profile": {
+        "backend": "bwrap",
+        "network": "loopback"
+      },
+      "expect_valid": true,
+      "expect_rules": []
+    },
+    {
+      "id": "reject-invalid-network",
+      "profile": {
+        "backend": "bwrap",
+        "network": "bridged"
+      },
+      "expect_valid": false,
+      "expect_rules": [
+        "sandbox.profile_invalid"
+      ]
+    },
+    {
+      "id": "reject-non-bool-fail-closed",
+      "profile": {
+        "backend": "bwrap",
+        "fail_closed": "no"
+      },
+      "expect_valid": false,
+      "expect_rules": [
+        "sandbox.profile_invalid"
+      ]
     }
   ],
   "env_scrub_cases": [
@@ -111,6 +142,35 @@
         "AWS_SECRET_ACCESS_KEY",
         "GITHUB_TOKEN",
         "CUSTOM_VAR"
+      ]
+    },
+    {
+      "id": "env-extra-overrides-and-drops-unlisted",
+      "base_env": {
+        "PATH": "/usr/bin",
+        "OPENAI_API_KEY": "sk-secret",
+        "MCP_MODE": "full",
+        "UNLISTED": "drop-me"
+      },
+      "profile": {
+        "backend": "none",
+        "env_allowlist": [
+          "PATH",
+          "MCP_MODE"
+        ],
+        "env_extra": {
+          "MCP_MODE": "readonly",
+          "TOOLPIN_SANDBOX": "1"
+        }
+      },
+      "expect_keys": [
+        "MCP_MODE",
+        "PATH",
+        "TOOLPIN_SANDBOX"
+      ],
+      "forbid_keys": [
+        "OPENAI_API_KEY",
+        "UNLISTED"
       ]
     }
   ]

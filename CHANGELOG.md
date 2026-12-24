@@ -7,6 +7,17 @@ versioning.
 ## [Unreleased]
 
 ### Added
+- **Launch-time sandbox enforcement in `toolpin run` and `toolpin multi run`**
+  (`sandbox.py`, `proxy.py`, `cli.py`, `multicli.py`): `wrap_command` now returns the
+  scrubbed environment on `SandboxWrapResult.env` (omitted from `repr()` and `to_dict()` so
+  raw values are never serialized), `ProxyConfig.command_env` passes it to
+  `subprocess.Popen`, `toolpin run --sandbox-profile FILE` and `toolpin multi run`
+  (per-server `sandbox` config or `--sandbox-profile`) apply the wrapped command and
+  scrubbed environment at launch, fail closed (exit 2) on `sandbox.unavailable` when
+  `fail_closed: true` (default), warn and launch unsandboxed with the scrubbed environment
+  when `fail_closed: false`, and emit `sandbox.network_loopback_unenforced` when
+  `network: "loopback"` is used with `bwrap` or `firejail`.
+
 - **Opt-in DNS check for URL host argument rules** (`policy.py`, `resolve_dns: true` on an
   argument rule that has `hosts`; `schemas/policy.v1.schema.json`): the URL host is resolved
   and the call is denied with `policy.arg_host` when any resolved address is private,

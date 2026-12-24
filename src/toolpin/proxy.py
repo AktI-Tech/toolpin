@@ -172,6 +172,8 @@ class ProxyConfig:
     session: SessionTaint | None = None
     # Stage 4: optional hash-only identity labels added to audit records
     identity: Any = None
+    # Stage 4: optional scrubbed environment for launching the server process
+    command_env: dict[str, str] | None = field(default=None, repr=False)
 
 
 class Proxy:
@@ -277,7 +279,11 @@ class Proxy:
 
     def run(self) -> int:
         self.child = subprocess.Popen(
-            self.cfg.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None
+            self.cfg.command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=None,
+            env=self.cfg.command_env,
         )
         from toolpin.policydiff import policy_sha256
 

@@ -88,9 +88,13 @@ servers:
   tools (`pin.shadowed_tool`), injection screening, collector descriptions and
   cross-server references. It also summarises the state file (no fingerprints). Exit 1 on
   medium or higher findings, 2 on invalid input.
-- `toolpin multi run --config multi.yaml --server retail [-- command ...]` runs that
-  server's stdio proxy with the shared state, its policy, lockfile and audit log, and the
-  other servers' lockfiles as peer locks. Point each host config entry at this command.
+- `toolpin multi run --config multi.yaml --server retail [--sandbox-profile FILE] [-- command ...]`
+  runs that server's stdio proxy with the shared state, its policy, lockfile, audit log, and
+  optional `sandbox` launch profile (inline in `multi.yaml` or overridden via
+  `--sandbox-profile`), plus the other servers' lockfiles as peer locks. Point each host
+  config entry at this command. Missing sandbox backends exit `2` when `fail_closed: true`
+  (default), or warn and launch unsandboxed with the scrubbed environment when
+  `fail_closed: false`.
 
 ## 4. `policy_sha256` and `toolpin policy diff`
 

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import json
+import os
+import shutil
 import socket
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -24,6 +28,37 @@ from toolpin.proxy import Proxy, ProxyConfig
 from toolpin.session import SessionTaint
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _bwrap_ro_binds_for_python(py_bin: str) -> list[str]:
+    """Default bwrap read-only binds plus the interpreter's install prefix.
+
+    CI runners (for example GitHub Actions setup-python) install Python outside the
+    default system paths, e.g. /opt/hostedtoolcache/Python/<ver>/x64/bin/python3.
+    Note that a non-empty ``fs_read_only`` replaces the defaults in sandbox.py, so the
+    defaults are repeated here. Only narrow install prefixes are added, never "/".
+    """
+    binds = [p for p in sandbox.DEFAULT_BWRAP_RO_BINDS if os.path.exists(p)]
+    system_roots = ("/usr", "/bin", "/lib", "/lib64", "/etc")
+    too_broad = {"/", "/opt", "/home", "/root", "/tmp", "/var", "/usr/local"}
+    raw = Path(py_bin)
+    candidates = [
+        raw.parent,  # keeps the invoked path visible when py_bin is a symlink
+        raw.parent.parent,
+        raw.resolve().parents[1],
+        Path(sys.prefix),
+        Path(sys.base_prefix),
+    ]
+    for cand in candidates:
+        for path in (cand, cand.resolve()):
+            text = str(path)
+            if text in too_broad or not path.is_dir():
+                continue
+            if any(text == r or text.startswith(r + "/") for r in system_roots):
+                continue
+            if text not in binds:
+                binds.append(text)
+    return binds
 
 
 # ------------------------------------------------------------------ helpers
@@ -382,6 +417,251 @@ def test_sandbox_cli_check(tmp_path: Path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["valid"] is True
     assert out["wrap"]["sandboxed"] is False
+    assert "env" not in out["wrap"]
+
+
+def test_sandbox_wrap_returns_env_without_serializing_values():
+    prof, fs = sandbox.parse_profile(
+        {
+            "backend": "none",
+            "env_allowlist": ["PATH"],
+            "env_extra": {"MCP_TOKEN": "top-secret-extra-value"},
+        }
+    )
+    assert prof is not None and not fs
+    res = sandbox.wrap_command(
+        ["python3", "server.py"],
+        prof,
+        base_env={"PATH": "/usr/bin", "AWS_SECRET_ACCESS_KEY": "super-secret-host"},
+    )
+    assert res.ok
+    assert res.env == {"PATH": "/usr/bin", "MCP_TOKEN": "top-secret-extra-value"}
+    assert "AWS_SECRET_ACCESS_KEY" not in res.env
+    # Raw env values must never appear in to_dict() or repr()
+    d = res.to_dict()
+    assert "env" not in d
+    assert "top-secret-extra-value" not in json.dumps(d)
+    assert "top-secret-extra-value" not in repr(res)
+
+
+def test_sandbox_loopback_network_warns_unenforced():
+    for backend in ("bwrap", "firejail"):
+        prof, fs = sandbox.parse_profile({"backend": backend, "network": "loopback"})
+        assert prof is not None and not fs
+        res = sandbox.wrap_command(
+            ["python3", "server.py"],
+            prof,
+            which=lambda name, b=backend: f"/usr/bin/{b}" if name == b else None,
+            linux_namespaces_ok=lambda _: True,
+        )
+        assert res.ok and res.sandboxed and res.backend_used == backend
+        assert [f.rule for f in res.findings] == ["sandbox.network_loopback_unenforced"]
+        assert "--unshare-net" not in res.argv and "--net=none" not in res.argv
+
+
+def _write_env_dump_script(tmp_path: Path, out_file: Path) -> Path:
+    script = tmp_path / "dump_env_server.py"
+    script.write_text(
+        "import json, os, pathlib, sys\n"
+        f"p = pathlib.Path({str(out_file)!r})\n"
+        "p.write_text(json.dumps(dict(os.environ)), encoding='utf-8')\n"
+        "sys.exit(0)\n",
+        encoding="utf-8",
+    )
+    return script
+
+
+def test_run_applies_sandbox_scrubbed_env_and_audit_omits_values(tmp_path: Path, monkeypatch):
+    env_out = tmp_path / "child_env.json"
+    script = _write_env_dump_script(tmp_path, env_out)
+    audit_log = tmp_path / "audit.jsonl"
+    pfile = tmp_path / "sandbox.json"
+    pfile.write_text(
+        json.dumps(
+            {
+                "backend": "none",
+                "env_allowlist": ["PATH"],
+                "env_extra": {"ALLOWED_EXTRA": "extra-secret-val-999"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "host-secret-val-888")
+    monkeypatch.setenv("CUSTOM_UNLISTED_VAR", "should-not-leak")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"")))
+
+    rc = main(
+        [
+            "run",
+            "--no-lock",
+            "--audit",
+            str(audit_log),
+            "--sandbox-profile",
+            str(pfile),
+            "--",
+            sys.executable,
+            str(script),
+        ]
+    )
+    assert rc == 0
+    child_env = json.loads(env_out.read_text(encoding="utf-8"))
+    assert child_env.get("ALLOWED_EXTRA") == "extra-secret-val-999"
+    assert "PATH" in child_env
+    assert "AWS_SECRET_ACCESS_KEY" not in child_env
+    assert "CUSTOM_UNLISTED_VAR" not in child_env
+    # Raw env values must never appear in the audit log
+    audit_text = audit_log.read_text(encoding="utf-8")
+    assert "extra-secret-val-999" not in audit_text
+    assert "host-secret-val-888" not in audit_text
+
+
+def test_run_sandbox_unavailable_fail_closed_and_fail_open(tmp_path: Path, monkeypatch, capsys):
+    env_out = tmp_path / "child_env.json"
+    script = _write_env_dump_script(tmp_path, env_out)
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "host-secret-777")
+
+    # fail_closed=True (default) -> refuses to start with exit 2
+    p_closed = tmp_path / "closed.json"
+    p_closed.write_text(json.dumps({"backend": "bwrap", "fail_closed": True}), encoding="utf-8")
+    rc_closed = main(
+        ["run", "--no-lock", "--sandbox-profile", str(p_closed), "--", sys.executable, str(script)]
+    )
+    assert rc_closed == 2
+    assert not env_out.exists()
+    err_closed = capsys.readouterr().err
+    assert "sandbox.unavailable" in err_closed
+
+    # fail_closed=False -> warns and launches unsandboxed, still with scrubbed env
+    p_open = tmp_path / "open.json"
+    p_open.write_text(
+        json.dumps(
+            {
+                "backend": "bwrap",
+                "fail_closed": False,
+                "env_allowlist": ["PATH"],
+                "env_extra": {"FALLBACK_MARKER": "scrubbed-ok"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"")))
+    rc_open = main(
+        ["run", "--no-lock", "--sandbox-profile", str(p_open), "--", sys.executable, str(script)]
+    )
+    assert rc_open == 0
+    err_open = capsys.readouterr().err
+    assert "sandbox.unavailable" in err_open
+    assert "unsandboxed" in err_open
+    child_env = json.loads(env_out.read_text(encoding="utf-8"))
+    assert child_env.get("FALLBACK_MARKER") == "scrubbed-ok"
+    assert "AWS_SECRET_ACCESS_KEY" not in child_env
+
+
+def test_multi_run_honours_sandbox_config_and_fail_closed(tmp_path: Path, monkeypatch, capsys):
+    env_out = tmp_path / "multi_env.json"
+    script = _write_env_dump_script(tmp_path, env_out)
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret_multi_666")
+
+    cfg_path = tmp_path / "multi.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "session_state": str(tmp_path / "session.json"),
+                "servers": {
+                    "srv_scrub": {
+                        "trust": "untrusted",
+                        "command": [sys.executable, str(script)],
+                        "sandbox": {
+                            "backend": "none",
+                            "env_allowlist": ["PATH"],
+                            "env_extra": {"MULTI_OK": "yes"},
+                        },
+                    },
+                    "srv_bwrap": {
+                        "trust": "untrusted",
+                        "command": [sys.executable, str(script)],
+                        "sandbox": {
+                            "backend": "bwrap",
+                            "fail_closed": True,
+                        },
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"")))
+    rc_ok = main(["multi", "run", "--config", str(cfg_path), "--server", "srv_scrub", "--no-lock"])
+    assert rc_ok == 0
+    child_env = json.loads(env_out.read_text(encoding="utf-8"))
+    assert child_env.get("MULTI_OK") == "yes"
+    assert "GITHUB_TOKEN" not in child_env
+
+    # Missing bwrap with fail_closed=True -> exit 2
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    rc_fail = main(
+        ["multi", "run", "--config", str(cfg_path), "--server", "srv_bwrap", "--no-lock"]
+    )
+    assert rc_fail == 2
+    assert "sandbox.unavailable" in capsys.readouterr().err
+
+    # Mocked bwrap available -> ProxyConfig receives wrapped bwrap argv + scrubbed env
+    captured: list[ProxyConfig] = []
+
+    def fake_run(self):
+        captured.append(self.cfg)
+        return 0
+
+    monkeypatch.setattr(
+        sandbox.shutil, "which", lambda name: "/usr/bin/bwrap" if name == "bwrap" else None
+    )
+    monkeypatch.setattr(sandbox, "probe_linux_namespaces", lambda _b: True)
+    monkeypatch.setattr(Proxy, "run", fake_run)
+    rc_wrapped = main(
+        ["multi", "run", "--config", str(cfg_path), "--server", "srv_bwrap", "--no-lock"]
+    )
+    assert rc_wrapped == 0
+    assert len(captured) == 1
+    assert captured[0].command[0] == "bwrap"
+    assert "--unshare-net" in captured[0].command
+    assert captured[0].command[-3:] == ["--", sys.executable, str(script)]
+    assert captured[0].command_env is not None
+    assert "GITHUB_TOKEN" not in captured[0].command_env
+
+
+def test_run_real_bwrap_when_available(tmp_path: Path, monkeypatch):
+    bwrap_bin = shutil.which("bwrap")
+    if not bwrap_bin or not sandbox.probe_linux_namespaces(bwrap_bin):
+        pytest.skip("bwrap or Linux user/PID namespaces unavailable on this host")
+    env_out = tmp_path / "bwrap_env.json"
+    script = _write_env_dump_script(tmp_path, env_out)
+    pfile = tmp_path / "bwrap.json"
+    pfile.write_text(
+        json.dumps(
+            {
+                "backend": "bwrap",
+                "fail_closed": True,
+                "network": "none",
+                "env_allowlist": ["PATH"],
+                "env_extra": {"IN_BWRAP": "1"},
+                "fs_read_write": [str(tmp_path)],
+                "fs_read_only": _bwrap_ro_binds_for_python(
+                    shutil.which("python3") or sys.executable
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "host-secret-bwrap")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"")))
+    py_bin = shutil.which("python3") or sys.executable
+    rc = main(["run", "--no-lock", "--sandbox-profile", str(pfile), "--", py_bin, str(script)])
+    assert rc == 0
+    child_env = json.loads(env_out.read_text(encoding="utf-8"))
+    assert child_env.get("IN_BWRAP") == "1"
+    assert "AWS_SECRET_ACCESS_KEY" not in child_env
 
 
 # ------------------------------------------------------------------ 4. Signed audit heads

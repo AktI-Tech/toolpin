@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from toolpin import __version__, audit, otel, owasp, references
 from toolpin.classifier import CLASSIFIER_MODES, ClassifierError, build_classifier
@@ -176,6 +177,57 @@ def _apply_classifier_args(policy: Policy, args: argparse.Namespace) -> None:
         policy.classifier_threshold = args.classifier_threshold
 
 
+def _apply_sandbox_profile(
+    command: list[str],
+    raw_profile: Any,
+    *,
+    server_id: str | None = None,
+) -> tuple[list[str], dict[str, str] | None] | None:
+    """Validate and apply a declarative sandbox profile for server launch.
+
+    Returns (argv, env) on success, or None if the profile is invalid or fails closed.
+    Raw env values are never printed or logged.
+    """
+    if raw_profile is None:
+        return command, None
+    from toolpin import sandbox
+
+    tag = f"{server_id}: " if server_id else ""
+    profile, findings = sandbox.parse_profile(raw_profile)
+    if profile is None:
+        for f in findings:
+            print(
+                f"error: {tag}[{f.severity}] {f.rule}: {f.message}{_refs(f)}",
+                file=sys.stderr,
+            )
+        return None
+    for f in findings:
+        print(
+            f"[toolpin] WARNING: {tag}[{f.severity}] {f.rule}: {f.message}{_refs(f)}",
+            file=sys.stderr,
+        )
+    wrap_res = sandbox.wrap_command(command, profile)
+    if not wrap_res.ok:
+        for f in wrap_res.findings:
+            print(
+                f"error: {tag}[{f.severity}] {f.rule}: {f.message}{_refs(f)}",
+                file=sys.stderr,
+            )
+        return None
+    for f in wrap_res.findings:
+        print(
+            f"[toolpin] WARNING: {tag}[{f.severity}] {f.rule}: {f.message}{_refs(f)}",
+            file=sys.stderr,
+        )
+    if not wrap_res.sandboxed and profile.backend != "none":
+        print(
+            f"[toolpin] WARNING: {tag}launching unsandboxed because fail_closed is false "
+            "(scrubbed environment applied)",
+            file=sys.stderr,
+        )
+    return wrap_res.argv, wrap_res.env
+
+
 def _check_launch_advisories(
     args: argparse.Namespace, command: list[str]
 ) -> tuple[bool, list[Finding]]:
@@ -268,8 +320,21 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     except (SessionStateError, IdentityError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    raw_sandbox: Any = None
+    if getattr(args, "sandbox_profile", None):
+        from toolpin.stage4cli import _load_yaml_or_json
+
+        try:
+            raw_sandbox = _load_yaml_or_json(args.sandbox_profile)
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot load sandbox profile: {exc}", file=sys.stderr)
+            return 2
+    wrapped = _apply_sandbox_profile(command, raw_sandbox)
+    if wrapped is None:
+        return 2
+    launch_command, command_env = wrapped
     cfg = ProxyConfig(
-        command=command,
+        command=launch_command,
         policy=policy,
         lock=lock,
         audit_path=args.audit,
@@ -279,6 +344,7 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         request_timeout=args.request_timeout,
         session=session,
         identity=identity,
+        command_env=command_env,
     )
     proxy = Proxy(cfg)
     try:
@@ -706,6 +772,7 @@ def run_proxy_for_multi(
     peer_locks: list[str],
     verbose: bool,
     identity_args: argparse.Namespace,
+    sandbox_profile: Any = None,
 ) -> int:
     """'toolpin multi run': one stdio proxy of a multi-server session."""
     from toolpin.session import SessionTaint
@@ -735,8 +802,12 @@ def run_proxy_for_multi(
     except (SessionStateError, IdentityError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    wrapped = _apply_sandbox_profile(command, sandbox_profile, server_id=server_id)
+    if wrapped is None:
+        return 2
+    launch_command, command_env = wrapped
     cfg = ProxyConfig(
-        command=command,
+        command=launch_command,
         policy=policy,
         lock=lock,
         audit_path=audit_path,
@@ -744,6 +815,7 @@ def run_proxy_for_multi(
         peer_tools=peers,
         session=session,
         identity=identity,
+        command_env=command_env,
     )
     return Proxy(cfg).run()
 
@@ -896,6 +968,11 @@ def build_parser() -> argparse.ArgumentParser:
     sig_verify_opts(r)
     r.add_argument("--policy", help="YAML policy file")
     r.add_argument("--audit", help="append hash-chained JSONL audit log here")
+    r.add_argument(
+        "--sandbox-profile",
+        metavar="FILE",
+        help="declarative sandbox launch profile (JSON/YAML)",
+    )
     r.add_argument(
         "--confirm",
         action="append",
@@ -1323,7 +1400,7 @@ def build_parser() -> argparse.ArgumentParser:
     mu.add_argument(
         "--sandbox-profile",
         metavar="FILE",
-        help="check: validate a declarative sandbox profile (JSON/YAML)",
+        help="check/run: declarative sandbox profile (JSON/YAML); overrides server config in run",
     )
     mu.set_defaults(func=cmd_multi)
 

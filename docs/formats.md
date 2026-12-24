@@ -181,7 +181,14 @@ See [multi-server.md](multi-server.md).
   `advisories` (or a raw OSV-style JSON array of `{id, summary?, severity?, affected: [{package: {ecosystem, name}, versions?}]}`).
 - **Sandbox launch profile**: YAML/JSON mapping with `backend` (`none|bwrap|firejail|auto`),
   `fail_closed` (bool, default `true`), `cwd`, `env_allowlist`, `env_extra`, `network`
-  (`none|loopback|allow`), `fs_read_only`, and `fs_read_write`.
+  (`none|loopback|allow`), `fs_read_only`, and `fs_read_write`. Applied at launch via
+  `toolpin run --sandbox-profile FILE` or per-server `sandbox:` / `--sandbox-profile` in
+  `toolpin multi run`. Caveats: `bwrap` requires Linux user/PID namespaces (unavailable on
+  macOS/Windows); `network: "loopback"` is not enforced by `bwrap`/`firejail` (only
+  `"none"` isolates networking, so `"loopback"` emits `sandbox.network_loopback_unenforced`
+  and behaves like `"allow"`); servers that need API keys must list them in `env_allowlist`
+  or `env_extra`; when `fail_closed: false` and the backend is unavailable, the server runs
+  unsandboxed with a warning while still receiving the scrubbed environment.
 - **Policy `cross_server.redact_matched_args`**: optional boolean (default `false`). When
   `true`, cross-server tainted strings/tokens in audit-logged `arguments` are replaced with
   `[REDACTED:cross_server_taint]`.
