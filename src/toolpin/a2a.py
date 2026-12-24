@@ -60,6 +60,26 @@ def _is_loopback_host(host: str | None) -> bool:
     return h in _LOOPBACK_HOSTS or h.startswith("127.")
 
 
+def _safe_urlsplit(url: str):
+    """urlsplit() that returns None for URLs it rejects (e.g. an unclosed IPv6 bracket)."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
+
+
+def _malformed_url_finding(u: str, *, allow_private: bool) -> list[Finding]:
+    _parsed, err = validate_upstream_url(u, allow_private=allow_private)
+    return [
+        Finding(
+            "a2a.insecure_url",
+            "high",
+            f"Agent Card URL blocked by SSRF guard: {err or 'malformed upstream URL'}",
+            location="description",
+        )
+    ]
+
+
 def _check_card_url(url: Any, *, allow_private: bool = False) -> list[Finding]:
     if not isinstance(url, str) or not url.strip():
         return [
@@ -71,7 +91,11 @@ def _check_card_url(url: Any, *, allow_private: bool = False) -> list[Finding]:
             )
         ]
     u = url.strip()
-    parts = urlsplit(u)
+    parts = _safe_urlsplit(u)
+    if parts is None:
+        # urlsplit rejects malformed bracketed hosts (unclosed/reversed brackets, bad IPv6).
+        # Fail closed with the same finding the SSRF guard reports for a malformed URL.
+        return _malformed_url_finding(u, allow_private=allow_private)
     scheme = parts.scheme.lower()
     if scheme not in ("http", "https"):
         return [
@@ -276,7 +300,11 @@ def fetch_agent_card(
     max_bytes: int = MAX_CARD_BYTES,
 ) -> dict[str, Any]:
     """Fetch an A2A Agent Card JSON from a URL with SSRF guards and no credentials."""
-    parts = urlsplit(url)
+    parts = _safe_urlsplit(url)
+    if parts is None:
+        # Never crash on a malformed URL; reject it like any other blocked upstream.
+        _parsed, err = validate_upstream_url(url, allow_private=allow_private)
+        raise A2AError(f"failed to fetch Agent Card: {err or 'malformed upstream URL'}")
     eff_allow_private = allow_private or _is_loopback_host(parts.hostname)
     try:
         client = UpstreamClient(
