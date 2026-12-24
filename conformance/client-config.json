@@ -970,5 +970,229 @@
         ]
       ]
     }
-  ]
+  ],
+  "host_permission_cases": [
+    {
+      "id": "wildcard-mcp-all",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "mcp__*"
+          ],
+          "deny": [
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_wildcard_mcp",
+        "config.project_scoped"
+      ],
+      "severities": {
+        "config.host_allow_wildcard_mcp": "high"
+      }
+    },
+    {
+      "id": "wildcard-mcp-server",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "mcp__github__*"
+          ],
+          "deny": [
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_wildcard_mcp",
+        "config.project_scoped"
+      ],
+      "severities": {
+        "config.host_allow_wildcard_mcp": "medium"
+      }
+    },
+    {
+      "id": "specific-mcp-tool",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "mcp__github__get_issue"
+          ],
+          "deny": [
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "shell-wildcard",
+      "path": "proj/.claude/settings.local.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(*)"
+          ],
+          "deny": [
+            "Read(./.env)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_shell_wildcard",
+        "config.project_scoped"
+      ],
+      "severities": {
+        "config.host_allow_shell_wildcard": "high"
+      }
+    },
+    {
+      "id": "bare-bash",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash"
+          ],
+          "deny": [
+            "Read(./.env)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_shell_wildcard",
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "risky-curl",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(curl:*)",
+            "Bash(wget https://x.example/*)"
+          ],
+          "deny": [
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_risky_shell",
+        "config.project_scoped"
+      ],
+      "severities": {
+        "config.host_allow_risky_shell": "medium"
+      }
+    },
+    {
+      "id": "risky-interpreter",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(python3:*)"
+          ],
+          "deny": [
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_allow_risky_shell",
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "missing-env-deny",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(npm test)"
+          ],
+          "deny": [
+            "Read(./secrets/**)"
+          ]
+        }
+      },
+      "rules": [
+        "config.host_missing_env_deny",
+        "config.project_scoped"
+      ],
+      "severities": {
+        "config.host_missing_env_deny": "low"
+      }
+    },
+    {
+      "id": "no-permissions-key",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "model": "example"
+      },
+      "rules": [
+        "config.host_missing_env_deny",
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "hardened",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(npm run test:*)",
+            "Bash(git status)"
+          ],
+          "deny": [
+            "Read(./.env)",
+            "Read(./.env.*)"
+          ]
+        }
+      },
+      "rules": [
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "permissions-wrong-type",
+      "path": "proj/.claude/settings.json",
+      "config": {
+        "permissions": []
+      },
+      "rules": [
+        "config.host_permissions_invalid",
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "malformed-settings",
+      "path": "proj/.claude/settings.json",
+      "text": "{\"permissions\": {",
+      "rules": [
+        "config.invalid_json",
+        "config.project_scoped"
+      ]
+    },
+    {
+      "id": "settings-outside-claude-dir",
+      "path": "proj/settings.json",
+      "config": {
+        "permissions": {
+          "allow": [
+            "Bash(*)"
+          ]
+        }
+      },
+      "rules": []
+    }
+  ],
+  "host_permission_cases_note": "Host permission checks for Claude Code settings (.claude/settings.json, .claude/settings.local.json). path is the file path relative to a temporary directory; rules is the exact sorted set of finding rules; severities, when present, gives the severity of named rules."
 }
