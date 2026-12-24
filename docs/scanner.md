@@ -32,6 +32,11 @@ traceback.
 | `mcpServers` | Claude Desktop (`claude_desktop_config.json`), Claude Code (`~/.claude.json`, including per-project `projects.<path>.mcpServers`), project `.mcp.json`, Cursor/Windsurf/generic `mcp.json` |
 | `servers` | VS Code `mcp.json` |
 
+Claude Code settings files (`.claude/settings.json`, `.claude/settings.local.json`,
+`~/.claude/settings.json`) hold no MCP servers; they are scanned for the host permission
+checks below and reported with format `claude-settings`. `--dir` and `--discover` include
+them. Only permission rule strings appear in findings, redacted and truncated.
+
 `//` and `/* */` comments and trailing commas are accepted. Discovery only reads the known
 file names listed in `toolpin.scanner` and only when `--discover` is given.
 
@@ -55,6 +60,11 @@ strings are replaced by placeholders.
 | `config.unsafe_command_path` | medium/high | relative command paths, world-writable command files or parent directories (missing binaries are ignored) |
 | `config.project_scoped` | low | project/workspace config (`.mcp.json`, `.cursor/`, `.vscode/`, per-project entries) that should be reviewed before trusting the workspace |
 | `config.schema_open` | low | tool `inputSchema` without `additionalProperties: false` (only with `--tools-json`; `toolpin verify --check-schemas`) |
+| `config.host_allow_wildcard_mcp` | high (`mcp__*`, `*`) / medium (`mcp__server__*`) | Claude Code settings allow MCP tools by wildcard |
+| `config.host_allow_shell_wildcard` | high | Claude Code settings allow every shell command (`Bash`, `Bash(*)`, `Bash(:*)`) |
+| `config.host_allow_risky_shell` | medium | Claude Code settings pre-approve shell commands for network transfer (`curl`, `wget`, `nc`, `ssh`, ...) or code execution (`sh`, `bash`, `python`, `node`, ...) |
+| `config.host_missing_env_deny` | low | Claude Code settings have no `permissions.deny` rule that keeps the agent away from `.env` files (for example `Read(./.env.*)`) |
+| `config.host_permissions_invalid` | medium | `permissions` or one of its `allow`/`deny`/`ask` lists has the wrong type |
 
 ## Server-entry pinning
 

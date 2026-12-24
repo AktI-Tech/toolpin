@@ -28,6 +28,8 @@ from toolpin.canonical import sha256_hex
 from toolpin.findings import Finding
 from toolpin.redact import Redactor
 
+HOST_SETTINGS_NAMES = frozenset({"settings.json", "settings.local.json"})
+
 MAX_CONFIG_BYTES = 4 * 1024 * 1024
 REDACTED = "[REDACTED]"
 
@@ -40,6 +42,7 @@ USER_CONFIG_PATHS = (
     "~/Library/Application Support/Claude/claude_desktop_config.json",
     "~/.config/Claude/claude_desktop_config.json",
     "~/AppData/Roaming/Claude/claude_desktop_config.json",
+    "~/.claude/settings.json",
     "~/.cursor/mcp.json",
     "~/.codeium/windsurf/mcp_config.json",
     "~/.vscode/mcp.json",
@@ -49,6 +52,8 @@ PROJECT_CONFIG_PATHS = (
     ".cursor/mcp.json",
     ".vscode/mcp.json",
     ".windsurf/mcp_config.json",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
 )
 PROJECT_SCOPED_NAMES = frozenset({".mcp.json"})
 PROJECT_SCOPED_DIRS = frozenset({".cursor", ".vscode", ".windsurf"})
@@ -162,12 +167,21 @@ class ConfigFile:
     entries: list[ServerEntry] = field(default_factory=list)
     error: str | None = None  # set when the file could not be parsed (fail closed)
     projects: int = 0  # ~/.claude.json per-project sections scanned
+    data: dict[str, Any] | None = field(default=None, repr=False)  # parsed root object
+    host_settings: bool = False  # .claude/settings.json or settings.local.json
 
 
 # ------------------------------------------------------------------ discovery
 def classify_scope(path: Path, explicit: bool = False) -> str:
     name = path.name
     parent = path.parent.name
+    if parent == ".claude" and name in HOST_SETTINGS_NAMES:
+        try:
+            if path.expanduser().resolve().parent.parent == Path.home().resolve():
+                return "user"
+        except OSError:
+            pass
+        return "project"
     if name in PROJECT_SCOPED_NAMES or parent in PROJECT_SCOPED_DIRS:
         try:
             home = Path.home().resolve()
@@ -209,6 +223,8 @@ def configs_in_dir(directory: str | Path) -> list[Path]:
         ".vscode/mcp.json",
         ".windsurf/mcp_config.json",
         ".claude.json",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
     )
     return [base / n for n in names if (base / n).is_file()]
 
@@ -326,6 +342,8 @@ def load_config(path: str | Path, explicit: bool = True) -> ConfigFile:
     if not isinstance(data, dict):
         cf.error = "config root must be a JSON object"
         return cf
+    cf.data = data
+    cf.host_settings = p.name in HOST_SETTINGS_NAMES and p.parent.name == ".claude"
     found = False
     for key, fmt in SERVER_MAP_KEYS:
         if key in data:
@@ -354,7 +372,7 @@ def load_config(path: str | Path, explicit: bool = True) -> ConfigFile:
                     cf.error = err
                     return cf
     if not found:
-        cf.fmt = None
+        cf.fmt = "claude-settings" if cf.host_settings else None
     return cf
 
 
@@ -860,6 +878,10 @@ def scan_configs(
                     location=cf.path,
                 )
             )
+        if cf.host_settings and not cf.error:
+            from toolpin.host_permissions import check_host_permissions
+
+            out.extend(check_host_permissions(cf.path, cf.data))
         for e in cf.entries:
             out.extend(check_entry(e))
             if e.scope == "project" and cf.scope != "project" and cf.path not in project_noted:

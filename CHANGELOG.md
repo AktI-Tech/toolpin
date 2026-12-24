@@ -6,6 +6,31 @@ versioning.
 
 ## [Unreleased]
 
+### Added
+- **Obfuscation-aware injection screening** (`screen.py`, `screen_variants.py`): before
+  phrase matching, the screen also reads variants with single-letter separators collapsed
+  (`i.g.n.o.r.e`, `i-g-n-o-r-e`, `i_g_n_o_r_e`, `i g n o r e` with wider word gaps),
+  underscores between words turned into spaces (`ignore_all_previous_instructions`), words
+  split by stray spaces rejoined (`ig nore`, `prev ious`), and look-alike digits or symbols
+  folded (`1gn0re`, `pr3vious`, `p@ss`). Existing zero-width, bidi, tag-character and
+  homoglyph handling is unchanged. Findings reuse the existing `screen.*` phrase rules.
+- **More decode-and-rescan encodings** in the injection screen: Base64 (standard or
+  URL-safe, padded or not) from 16 characters, hex from 16 characters, percent-encoding
+  (up to two passes), ROT13 and reversed text. A decoded candidate is reported as
+  `screen.encoded_instructions` only when it looks like readable text and matches a
+  high-severity phrase rule, so hashes, UUIDs, JWTs and ordinary prose stay quiet.
+- **Claude Code permission checks** in `toolpin scan --config/--dir/--discover` for
+  `.claude/settings.json` and `.claude/settings.local.json` (and `~/.claude/settings.json`):
+  `config.host_allow_wildcard_mcp`, `config.host_allow_shell_wildcard`,
+  `config.host_allow_risky_shell`, `config.host_missing_env_deny` and
+  `config.host_permissions_invalid`, with language-neutral vectors in
+  `conformance/client-config.json` (`host_permission_cases`) and new screen vectors in
+  `conformance/screen.json`.
+
+### Work limits
+- Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
+  candidates, and decoded candidates of at most 4 KiB; percent-decoding runs at most twice.
+
 ## [0.5.0] - 2026-12-24
 
 Stage 4 of the roadmap.

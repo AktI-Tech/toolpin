@@ -1161,6 +1161,70 @@
         "CWE-20"
       ]
     },
+    "config.host_allow_wildcard_mcp": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285"
+      ]
+    },
+    "config.host_allow_shell_wildcard": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285",
+        "CWE-78"
+      ]
+    },
+    "config.host_allow_risky_shell": {
+      "opencre": [
+        "368-633",
+        "220-442"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-285",
+        "CWE-78"
+      ]
+    },
+    "config.host_missing_env_deny": {
+      "opencre": [
+        "368-633",
+        "227-045"
+      ],
+      "asvs": [
+        "V4.1.3"
+      ],
+      "cwe": [
+        "CWE-732",
+        "CWE-200"
+      ]
+    },
+    "config.host_permissions_invalid": {
+      "opencre": [
+        "146-706",
+        "653-242"
+      ],
+      "asvs": [
+        "V5.1.4",
+        "V13.2.2"
+      ],
+      "cwe": [
+        "CWE-1286"
+      ]
+    },
     "pin.server_entry_added": {
       "opencre": [
         "715-223"

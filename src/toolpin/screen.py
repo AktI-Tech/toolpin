@@ -14,6 +14,13 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlsplit
 
 from toolpin.findings import Finding
+from toolpin.screen_variants import (
+    MAX_SCAN_CHARS,
+    encoded_candidates,
+    obfuscation_variants,
+)
+
+MAX_VARIANT_SOURCE = MAX_SCAN_CHARS * 4
 
 if TYPE_CHECKING:
     from toolpin.classifier import Classifier
@@ -302,7 +309,19 @@ class Screener:
             )
 
         # 2. Instruction-like phrases (after normalisation)
-        findings.extend(self._phrases(normalise(text), location, tool))
+        plain = self._phrases(normalise(text), location, tool)
+        findings.extend(plain)
+
+        # 2b. Obfuscated spellings: separated letters, underscores, look-alike digits
+        seen = {f.rule for f in plain}
+        spaced_source = unicodedata.normalize(
+            "NFKC", strip_invisible(text[:MAX_VARIANT_SOURCE])
+        ).translate(CONFUSABLES)
+        for kind, variant in obfuscation_variants(normalise(text), spaced_source):
+            for f in self._phrases(normalise(variant), location, tool, prefix=kind + " "):
+                if f.rule not in seen:
+                    seen.add(f.rule)
+                    findings.append(f)
 
         # 3. Encoded blobs
         for m in B64_RUN.finditer(text):
@@ -331,6 +350,33 @@ class Screener:
                 f"Long hex blob ({len(m.group(0))} chars)",
                 m.group(0)[:40],
             )
+
+        # 3b. Short or textual encodings: Base64 from 16 chars, hex, percent-encoding,
+        # ROT13 and reversed text. Reported only when the decoded text matches a phrase rule.
+        reported = {f.rule for f in findings if f.rule.startswith("screen.")}
+        already_encoded = any(f.rule == "screen.encoded_instructions" for f in findings)
+        for kind, decoded in encoded_candidates(normalise(text)):
+            inner = [
+                f
+                for f in self._phrases(
+                    normalise(decoded), location, tool, prefix=kind + "-decoded "
+                )
+                if f.severity == "high"
+            ]
+            fresh = [f for f in inner if f.rule not in reported]
+            if not fresh:
+                continue
+            for f in fresh:
+                reported.add(f.rule)
+                findings.append(f)
+            if not already_encoded:
+                already_encoded = True
+                add(
+                    "screen.encoded_instructions",
+                    "high",
+                    kind + "-encoded text decodes to instruction-like text",
+                    decoded[:120],
+                )
 
         # 4. Markdown / HTML images that can exfiltrate data when rendered
         for rx in (MD_IMAGE, HTML_IMG):
