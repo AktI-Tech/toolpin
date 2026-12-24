@@ -33,6 +33,11 @@ versioning.
   surrogates from JSON `\ud800` escapes) raised `TypeError` from `hmac.compare_digest`.
   The MAC is now compared as UTF-8 bytes, so such receipts fail closed with
   `audit.head_invalid` ("signature verification failed"). Valid receipts verify unchanged.
+- **Secret/PII leak through `result.resultType`** (`proxy.py`): a server response whose
+  `result.resultType` was anything other than `"complete"` or `"input_required"` reached the
+  client verbatim, because `resultType` is skipped by result redaction. Unknown
+  `resultType` values are now dropped (clients treat a missing `resultType` as
+  `"complete"`). Found by the relay-server fuzzer (crash-6052-02).
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded

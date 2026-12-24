@@ -1134,6 +1134,15 @@ class Proxy:
 
     def _respond(self, msg: dict, req: dict) -> None:
         """Send the (processed) response for a pending client request."""
+        result = msg.get("result")
+        if isinstance(result, dict) and "resultType" in result:
+            rt = result["resultType"]
+            # `resultType` is a protocol discriminator ("complete" / "input_required") and is
+            # skipped by result redaction, so any other value would reach the client verbatim
+            # and could carry secrets or PII (fuzz crash-6052-02). Drop unknown values;
+            # clients treat a missing resultType as "complete".
+            if not (isinstance(rt, str) and rt in ("complete", "input_required")):
+                msg = {**msg, "result": {k: v for k, v in result.items() if k != "resultType"}}
         span = req.get("span")
         if span is not None:
             err = msg.get("error")
