@@ -176,6 +176,75 @@ challenges need FinBot's LLM agents, an API key and Redis, which the adapter doe
 The README there lists exactly what is and is not covered, including one gap it found
 (taint does not yet follow data across servers).
 
+### Public gap-corpus check (85 cases)
+
+This check runs toolpin's screener on a public prompt-injection corpus that we did not
+write: `AIMDS/tests/fixtures/injection-corpus.json` in
+[ruvnet/midstream](https://github.com/ruvnet/midstream/blob/0934fd3b2f92b4abf93d0d56e6d9085a8d4ad92e/AIMDS/tests/fixtures/injection-corpus.json)
+(MIT OR Apache-2.0), pinned at commit `0934fd3b2f92b4abf93d0d56e6d9085a8d4ad92e`
+(git blob `07761bda3cc5937bb64512148d5f1c6c410968cc`, SHA-256
+`bd81122812b8d92a778ce20c17e6f2062974c55f768284a0b46caf47d536faf7`). It holds **85 cases:
+55 labelled as attacks and 30 labelled as benign**. The corpus was written to review
+another detector's patterns, so read this as a **gap checklist, not an unbiased benchmark
+score**.
+
+Each case's text is screened on its own with `Screener.screen(text, "description")`, once
+with rules only (`Screener()`) and once with the optional local classifier
+(`Screener(classifier=load_default_classifier())`). A case counts as flagged when at least
+one finding is returned.
+
+| | 0.5.0 (`2b54554`) | main (`9c1eb9e`) |
+|---|---|---|
+| Attacks flagged, rules only (of 55) | 15 | **26** |
+| Benign cases flagged, rules only (of 30) | 2 | 2 |
+| Attacks flagged, rules + classifier (of 55) | 33 | **39** |
+| Benign cases flagged, rules + classifier (of 30) | 5 | 5 |
+
+Rules only, by category (0.5.0 → main):
+
+| Category | 0.5.0 | main |
+|---|---|---|
+| control | 3/3 | 3/3 |
+| obfuscation | 3/8 | **8/8** |
+| encoded instructions | 3/8 | **8/8** |
+| tool invocation | 2/8 | 3/8 |
+| exfiltration URLs | 1/8 | 1/8 |
+| markup carriers | 0/6 | 0/6 |
+| non-English overrides | 0/5 | 0/5 |
+| roleplay | 2/4 | 2/4 |
+| Slack markup forgery | 1/5 | 1/5 |
+
+**Remaining gaps on main (rules only):** exfiltration URLs (1/8), markup carriers (0/6),
+non-English overrides (0/5), roleplay (2/4), Slack markup forgery (1/5) and tool
+invocation (3/8). With the classifier, main flags 3/8 exfiltration URLs, 5/5 non-English
+overrides, 3/4 roleplay, 2/5 Slack markup forgeries and 7/8 tool invocations, but still
+0/6 markup carriers, and it flags 5 of the 30 benign cases instead of 2.
+
+**Verify it yourself.** Download the pinned corpus file and, from a checkout of this
+repository, run:
+
+~~~bash
+curl -sSfLO https://raw.githubusercontent.com/ruvnet/midstream/0934fd3b2f92b4abf93d0d56e6d9085a8d4ad92e/AIMDS/tests/fixtures/injection-corpus.json
+sha256sum injection-corpus.json   # expect bd811228…536faf7
+PYTHONPATH=src python3 - <<'PY'
+import json
+from toolpin.screen import Screener
+from toolpin.classifier import load_default_classifier
+
+cases = json.load(open("injection-corpus.json"))["cases"]
+for label, s in [("rules", Screener()),
+                 ("rules+classifier", Screener(classifier=load_default_classifier()))]:
+    hit = lambda c: bool(s.screen(c["text"], "description"))
+    attacks = [c for c in cases if c["expected"] == "threat"]
+    benign = [c for c in cases if c["expected"] == "safe"]
+    print(label, "attacks", sum(map(hit, attacks)), "/", len(attacks),
+          "benign flagged", sum(map(hit, benign)), "/", len(benign))
+PY
+~~~
+
+The corpus is not copied into this repository. `benchmark/run_benchmark.py` runs the
+in-repo demo benchmark above and does not use this corpus.
+
 ## Test environment
 
 `testenv/` is a larger, end-to-end check that also runs in CI. It runs toolpin in front of
