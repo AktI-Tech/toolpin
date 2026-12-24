@@ -128,9 +128,26 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
+          # Package and verify all publishable crates together. Publishing one
+          # crate at a time resolves its sibling path dependencies from the
+          # crates.io index, so a PR that bumps the workspace version (e.g.
+          # 0.5.0 -> 0.5.1) failed with "failed to select a version for the
+          # requirement `toolpin-canonical = "^0.5.1"`" until the new sibling
+          # versions are published. --workspace (stable since Cargo 1.90;
+          # ubuntu-latest ships newer) verifies each crate against the sibling
+          # packages built in this same run, while still building every tarball.
+          #
+          # --workspace silently skips members with publish = false, so first
+          # assert that every crate in PUBLISHABLE_CRATES is still publishable.
+          meta="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path rust/Cargo.toml)"
           for c in $PUBLISHABLE_CRATES; do
-            cargo publish --manifest-path rust/Cargo.toml --locked --dry-run -p "$c"
+            pub="$(jq -r --arg c "$c" '.packages[] | select(.name == $c) | .publish | tostring' <<<"$meta")"
+            if [ "$pub" = "[]" ]; then
+              echo "::error::$c has publish = false but is listed in PUBLISHABLE_CRATES"
+              exit 1
+            fi
           done
+          cargo publish --manifest-path rust/Cargo.toml --locked --dry-run --workspace
           if cargo publish --manifest-path rust/Cargo.toml --locked --dry-run -p toolpin-conformance 2>/dev/null; then
             echo "::error::toolpin-conformance appears publishable; it must keep publish = false"
             exit 1
