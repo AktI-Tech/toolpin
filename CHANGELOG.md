@@ -33,6 +33,14 @@ versioning.
   surrogates from JSON `\ud800` escapes) raised `TypeError` from `hmac.compare_digest`.
   The MAC is now compared as UTF-8 bytes, so such receipts fail closed with
   `audit.head_invalid` ("signature verification failed"). Valid receipts verify unchanged.
+- **Confirmation token verification crash on non-ASCII `requestState`** (`confirm.py`,
+  `ConfirmTokens.verify`): a client-supplied confirmation token such as
+  `toolpin.v1.abc.é` whose signature (or payload) segment contained non-ASCII characters,
+  including lone surrogates from JSON `\ud800` escapes, raised `TypeError` from
+  `hmac.compare_digest` or `UnicodeEncodeError` while computing the expected MAC. The
+  signature is now compared as bytes, so such tokens are rejected with
+  "confirmation token signature is invalid" (`confirm.invalid_state`). Valid tokens verify
+  unchanged.
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
