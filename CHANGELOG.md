@@ -6,6 +6,8 @@ versioning.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
 ### Added
 - **Launch-time sandbox enforcement in `toolpin run` and `toolpin multi run`**
   (`sandbox.py`, `proxy.py`, `cli.py`, `multicli.py`): `wrap_command` now returns the
@@ -80,6 +82,11 @@ versioning.
   `add_issue_comment*` and `create_gist*`. Read tools such as `list_issues` and
   `pull_request_read` are not sinks. A custom `taint.sinks` list still replaces the defaults.
 
+- **Rust foundation workspace** (`rust/`, Stage 5 groundwork): crates `toolpin-canonical`,
+  `toolpin-findings`, `toolpin-lock`, `toolpin-audit` and `toolpin-http`, checked against the
+  language-neutral `conformance/` vectors, plus the internal `toolpin-conformance` harness
+  (`publish = false`). Python sources are unchanged by this.
+
 ### Changed
 - **Symlink resolution in path argument rules** (`policy.py`, `path_allowed`): a
   `path_prefixes` rule now also resolves the argument and each prefix with
@@ -89,6 +96,30 @@ versioning.
   traversal and colliding prefixes such as `/workspace/projectX` (CVE-2025-53110), still
   applies. Resolution uses the filesystem of the machine running toolpin, so it is only
   meaningful for local stdio servers, and it remains check-then-use (TOCTOU).
+
+- **`crates.io` Trusted Publishing workflow** (`.github/workflows/publish-crates.yml`): on a
+  published GitHub release (or a manual dispatch from a `vX.Y.Z` tag), publishes the five
+  publishable Rust crates to `crates.io` with a short-lived OIDC token, in dependency order
+  (`toolpin-canonical`, `toolpin-findings` → `toolpin-lock`, `toolpin-audit` →
+  `toolpin-http`). It refuses to publish when the release tag does not match the Rust
+  workspace version and skips crate versions already on `crates.io`.
+- README benchmark section: added a public 85-case gap-corpus check comparing 0.5.0
+  (`2b54554`) with the obfuscation-aware screening on main.
+- **Real-world incident coverage page** (`docs/real-world-incidents.md`, #17): maps publicly
+  disclosed MCP and agent-security incidents and vulnerabilities to toolpin controls, with
+  "Partial" or "Not stopped" verdicts and links to primary sources. It is a code-reading
+  self-assessment, not a test of these attacks or an independent audit.
+- **Default handling of a missing `Origin` header documented** (`docs/http-proxy.md`, #23):
+  explains that the HTTP proxy allows requests without an `Origin` header by default so
+  non-browser MCP clients keep working, that a present `Origin` is still validated, and that
+  `--require-origin` rejects requests without `Origin` (HTTP 403, `http.origin_denied`)
+  but is not authentication.
+- **`publish-crates` PR dry run fixed for workspace version bumps**
+  (`.github/workflows/publish-crates.yml`, #32): the pull-request `checks` job now runs
+  `cargo publish --locked --dry-run --workspace`, so a PR that bumps the workspace version
+  verifies each crate against the sibling crates built in the same run instead of failing
+  against `crates.io`. A `cargo metadata` check fails the job if a crate listed in
+  `PUBLISHABLE_CRATES` is set to `publish = false`. The release publish job is unchanged.
 
 ### Fixed
 - **Audit head verification crash on non-ASCII `mac`** (`audit.py`, `verify_head_receipt`):

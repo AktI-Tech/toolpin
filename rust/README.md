@@ -5,7 +5,7 @@ See [`docs/rust-port.md`](../docs/rust-port.md) for the Stage 5 rewrite plan and
 
 ## Versioning
 
-The workspace is versioned at **`0.5.0`** to align directly with Python `toolpin 0.5.0` and the `v0.5.0` language-neutral conformance suite under `conformance/`. All internal path dependencies carry explicit `version = "0.5.0"` alongside `path = "..."` so each crate can be published to `crates.io` in dependency order.
+The workspace is versioned at **`0.5.1`** to align directly with Python `toolpin 0.5.1` and the `v0.5.0` language-neutral conformance suite under `conformance/`. All internal path dependencies carry explicit `version = "0.5.1"` alongside `path = "..."` so each crate can be published to `crates.io` in dependency order.
 
 ## Crates & `crates.io` publish order
 
@@ -13,11 +13,11 @@ All crates enforce `#![forbid(unsafe_code)]` via `[workspace.lints.rust]`.
 
 | Crate | Publishable | Role |
 |---|---|---|
-| `toolpin-canonical` | Yes (`0.5.0`) | Canonical JSON, SHA-256 digests, per-tool MCP fingerprinting |
-| `toolpin-findings` | Yes (`0.5.0`) | `Finding`/`Severity` types and OpenCRE / OWASP ASVS 4.0.3 / CWE reference lookup |
-| `toolpin-lock` | Yes (`0.5.0`) | Lockfile v1 parsing (incl. optional Stage 4 `definition` snapshots), Sigstore canonical digests, OIDC identity matching, URL sanitization, provenance diffing |
-| `toolpin-audit` | Yes (`0.5.0`) | Hash-chained JSONL audit record types (incl. Stage 4 `policy_sha256` and optional identity fields via `extra`), canonical line writer, chain verifier |
-| `toolpin-http` | Yes (`0.5.0`) | Pure Streamable HTTP guards: duplicate singleton headers (RFC 9110 §7.2 -> HTTP 400), Host/Origin/MCP headers, explicit Python 3.12+/IANA SSRF CIDR tables |
+| `toolpin-canonical` | Yes (`0.5.1`) | Canonical JSON, SHA-256 digests, per-tool MCP fingerprinting |
+| `toolpin-findings` | Yes (`0.5.1`) | `Finding`/`Severity` types and OpenCRE / OWASP ASVS 4.0.3 / CWE reference lookup |
+| `toolpin-lock` | Yes (`0.5.1`) | Lockfile v1 parsing (incl. optional Stage 4 `definition` snapshots), Sigstore canonical digests, OIDC identity matching, URL sanitization, provenance diffing |
+| `toolpin-audit` | Yes (`0.5.1`) | Hash-chained JSONL audit record types (incl. Stage 4 `policy_sha256` and optional identity fields via `extra`), canonical line writer, chain verifier |
+| `toolpin-http` | Yes (`0.5.1`) | Pure Streamable HTTP guards: duplicate singleton headers (RFC 9110 §7.2 -> HTTP 400), Host/Origin/MCP headers, explicit Python 3.12+/IANA SSRF CIDR tables |
 | `toolpin-conformance` | **No** (`publish = false`) | Integration test harness loading repo-root `conformance/*.json` files |
 
 Publish order to `crates.io` (once `rust/` is pushed to `AktI-Tech/toolpin` and `crates.io` credentials are configured):

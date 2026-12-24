@@ -3,4 +3,4 @@
 Authored by Akai Tek SI Lab / AKT Tech Publishing. Licensed under Apache-2.0.
 """
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
