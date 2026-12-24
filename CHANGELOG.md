@@ -6,7 +6,11 @@ versioning.
 
 ## [Unreleased]
 
-### Added (Stage 4, complete — pending release)
+## [0.5.0] - 2026-12-24
+
+Stage 4 of the roadmap.
+
+### Added
 - **Duplicate `Host` / `Origin` / singleton HTTP header rejection** in `http_proxy.py`:
   inspects raw repeated headers before dict collapsing and rejects duplicate `Host` (RFC 9110
   §7.2), duplicate `Origin`, and repeated singleton transport/auth headers (`Content-Length`,

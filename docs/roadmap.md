@@ -68,7 +68,7 @@ across servers (Stage 4, multi-server mode).
   paraphrased and non-English held-out cases with benign hard negatives (LLM01, MCP06). See
   [classifier.md](classifier.md).
 
-## Stage 4: OWASP-facing
+## Stage 4: done, released as 0.5.0
 - **Client-config scanner and multi-server mode**: find every configured server (MCP09) and
   detect cross-server tool shadowing (MCP03).
 - **Shared session state across servers**, so session taint follows data from one server's
