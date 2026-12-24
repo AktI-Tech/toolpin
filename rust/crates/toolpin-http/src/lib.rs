@@ -5,6 +5,7 @@
 //! URL handling follows Python `urllib.parse.urlsplit` closely enough for the checks the
 //! proxy makes (scheme, userinfo, host, port, path/query/fragment presence).
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde_json::Value;
@@ -279,11 +280,7 @@ pub fn is_loopback_host(host: &str) -> bool {
     match parse_ip_strict(h) {
         Some(IpAddr::V4(v4)) => v4.is_loopback(),
         // Python 3.12+: IPv4-mapped loopback (::ffff:127.0.0.1) is loopback.
-        Some(IpAddr::V6(v6)) => {
-            v6.is_loopback()
-                || (DEFAULT_TABLES == IpTables::Py312Plus
-                    && mapped_v4(v6).is_some_and(|m| m.is_loopback()))
-        }
+        Some(IpAddr::V6(v6)) => v6.is_loopback() || mapped_v4(v6).is_some_and(|m| m.is_loopback()),
         None => false,
     }
 }
@@ -535,6 +532,63 @@ pub fn version_syntax_ok(v: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
+/// Headers that MUST NOT appear more than once on an HTTP request (RFC 9110 §7.2,
+/// RFC 9112 §6.3, and MCP Streamable HTTP singleton transport/auth headers).
+pub const SINGLETON_TRANSPORT_HEADERS: [(&str, &str); 8] = [
+    ("host", "Host"),
+    ("origin", "Origin"),
+    ("content-length", "Content-Length"),
+    ("transfer-encoding", "Transfer-Encoding"),
+    ("mcp-protocol-version", "MCP-Protocol-Version"),
+    ("mcp-session-id", "Mcp-Session-Id"),
+    ("last-event-id", "Last-Event-Id"),
+    ("authorization", "Authorization"),
+];
+
+/// Reject repeated singleton HTTP/MCP headers before dict collapsing (RFC 9110 §7.2).
+///
+/// Any non-empty finding list corresponds to HTTP 400 Bad Request in the Streamable HTTP proxy.
+pub fn validate_duplicate_headers<K: AsRef<str>, V: AsRef<str>>(
+    raw_headers: &[(K, V)],
+) -> Vec<Finding> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for (name, _value) in raw_headers {
+        *counts
+            .entry(name.as_ref().to_ascii_lowercase())
+            .or_insert(0) += 1;
+    }
+    let mut findings = Vec::new();
+    for (key, display) in SINGLETON_TRANSPORT_HEADERS {
+        let n = counts.get(key).copied().unwrap_or(0);
+        if n <= 1 {
+            continue;
+        }
+        if key == "host" {
+            findings.push(finding(
+                "http.duplicate_host",
+                Severity::High,
+                format!("multiple Host headers ({n}) in request (RFC 9110 §7.2)"),
+                "",
+            ));
+        } else if key == "origin" {
+            findings.push(finding(
+                "http.duplicate_origin",
+                Severity::High,
+                format!("multiple Origin headers ({n}) in request"),
+                "",
+            ));
+        } else {
+            findings.push(finding(
+                "http.duplicate_header",
+                Severity::High,
+                format!("multiple {display} headers ({n}) in request"),
+                "",
+            ));
+        }
+    }
+    findings
+}
+
 /// Expected (Mcp-Method, Mcp-Name) for a JSON-RPC body.
 pub fn expected_mcp_headers(body: &Value) -> (Option<String>, Option<String>) {
     let Some(obj) = body.as_object() else {
@@ -674,66 +728,32 @@ const BLOCKED_V4: [([u8; 4], u32); 14] = [
     ([240, 0, 0, 0], 4),
 ];
 
-/// Which Python `ipaddress` table to follow for the final `is_global` check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IpTables {
-    /// Python 3.11 tables.
-    Py311,
-    /// Python 3.12 / 3.13 tables (6to4, 3fff::/20 and 64:ff9b:1::/48 not global;
-    /// 2001:20::/28 and 2001:30::/28 global).
-    Py312Plus,
-}
+const BLOCKED_V6: [(&str, u32); 10] = [
+    ("::", 128),
+    ("::1", 128),
+    ("fc00::", 7),      // ULA (includes AWS IPv6 metadata fd00:ec2::254)
+    ("fe80::", 10),     // link-local
+    ("ff00::", 8),      // multicast
+    ("100::", 64),      // discard
+    ("2001:db8::", 32), // documentation
+    // Stage 4 explicit Python 3.12+/IANA IPv6 Special-Purpose Address Registry tables:
+    ("2002::", 16),      // 6to4 (deprecated, RFC 7526)
+    ("3fff::", 20),      // documentation (RFC 9637)
+    ("64:ff9b:1::", 48), // NAT64 local-use (RFC 8215)
+];
 
-/// Default: follow Python 3.12+ (also what the conformance suite was written against
-/// for the listed cases, which agree across versions).
-pub const DEFAULT_TABLES: IpTables = IpTables::Py312Plus;
-
-fn v4_is_private(ip: Ipv4Addr) -> bool {
-    const PRIV: [([u8; 4], u32); 14] = [
-        ([0, 0, 0, 0], 8),
-        ([10, 0, 0, 0], 8),
-        ([127, 0, 0, 0], 8),
-        ([169, 254, 0, 0], 16),
-        ([172, 16, 0, 0], 12),
-        ([192, 0, 0, 0], 24),
-        ([192, 0, 0, 170], 31),
-        ([192, 0, 2, 0], 24),
-        ([192, 168, 0, 0], 16),
-        ([198, 18, 0, 0], 15),
-        ([198, 51, 100, 0], 24),
-        ([203, 0, 113, 0], 24),
-        ([240, 0, 0, 0], 4),
-        ([255, 255, 255, 255], 32),
-    ];
-    let exceptions = ip == Ipv4Addr::new(192, 0, 0, 9) || ip == Ipv4Addr::new(192, 0, 0, 10);
-    PRIV.iter().any(|(n, b)| v4_in(ip, *n, *b)) && !exceptions
-}
-
-fn v4_is_global(ip: Ipv4Addr) -> bool {
-    !v4_in(ip, [100, 64, 0, 0], 10) && !v4_is_private(ip)
-}
-
-fn v6_is_private(ip: Ipv6Addr, tables: IpTables) -> bool {
-    let n = u128::from(ip);
-    let in6 = |s: &str, bits: u32| v6_in(ip, v6(s), bits);
-    let mut private = in6("::1", 128)
-        || n == 0
-        || in6("::ffff:0:0", 96)
-        || in6("100::", 64)
-        || in6("2001::", 23)
-        || in6("2001:db8::", 32)
-        || in6("fc00::", 7)
-        || in6("fe80::", 10);
-    let mut exceptions = in6("2001:1::1", 128)
-        || in6("2001:1::2", 128)
-        || in6("2001:3::", 32)
-        || in6("2001:4:112::", 48);
-    if tables == IpTables::Py312Plus {
-        private = private || in6("64:ff9b:1::", 48) || in6("2002::", 16) || in6("3fff::", 20);
-        exceptions = exceptions || in6("2001:20::", 28) || in6("2001:30::", 28);
-    }
-    private && !exceptions
-}
+// 2001::/23 is "not globally reachable" except these allocations, which Python 3.12+
+// reports as global: protocol assignments, ORCHIDv2 (2001:20::/28) and Drone Remote ID
+// (2001:30::/28).
+const NON_GLOBAL_V6_TEREDO_BLOCK: (&str, u32) = ("2001::", 23);
+const GLOBAL_V6_EXCEPTIONS: [(&str, u32); 6] = [
+    ("2001:1::1", 128),
+    ("2001:1::2", 128),
+    ("2001:3::", 32),
+    ("2001:4:112::", 48),
+    ("2001:20::", 28),
+    ("2001:30::", 28),
+];
 
 fn mapped_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     let seg = ip.segments();
@@ -749,14 +769,6 @@ fn mapped_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     }
 }
 
-fn v6_is_global(ip: Ipv6Addr, tables: IpTables) -> bool {
-    // Python: for IPv4-mapped addresses, is_global follows the embedded IPv4 address.
-    if let Some(v4) = mapped_v4(ip) {
-        return v4_is_global(v4);
-    }
-    !v6_is_private(ip, tables)
-}
-
 fn v4_block_reason(ip: Ipv4Addr) -> Option<String> {
     for (net, bits) in BLOCKED_V4 {
         if v4_in(ip, net, bits) {
@@ -766,22 +778,13 @@ fn v4_block_reason(ip: Ipv4Addr) -> Option<String> {
             ));
         }
     }
-    if !v4_is_global(ip) {
-        return Some("non-global IPv4 address".to_string());
-    }
     None
 }
 
-fn v6_block_reason(ip: Ipv6Addr, tables: IpTables) -> Option<String> {
+fn v6_block_reason(ip: Ipv6Addr) -> Option<String> {
     let seg = ip.segments();
     // ipv4_mapped: ::ffff:a.b.c.d
-    if seg[..5] == [0, 0, 0, 0, 0] && seg[5] == 0xffff {
-        let v4 = Ipv4Addr::new(
-            (seg[6] >> 8) as u8,
-            seg[6] as u8,
-            (seg[7] >> 8) as u8,
-            seg[7] as u8,
-        );
+    if let Some(v4) = mapped_v4(ip) {
         if let Some(r) = v4_block_reason(v4) {
             return Some(format!("IPv4-mapped IPv6 ({r})"));
         }
@@ -815,71 +818,59 @@ fn v6_block_reason(ip: Ipv6Addr, tables: IpTables) -> Option<String> {
             }
         }
     }
-    let blocked_v6: [(&str, u32); 7] = [
-        ("::", 128),
-        ("::1", 128),
-        ("fc00::", 7),
-        ("fe80::", 10),
-        ("ff00::", 8),
-        ("100::", 64),
-        ("2001:db8::", 32),
-    ];
-    for (net, bits) in blocked_v6 {
+    for (net, bits) in BLOCKED_V6 {
         if v6_in(ip, v6(net), bits) {
-            let shown = format!("{net}/{bits}");
-            return Some(format!("non-public IPv6 address in {shown}"));
+            return Some(format!("non-public IPv6 address in {net}/{bits}"));
         }
     }
-    if !v6_is_global(ip, tables) {
-        return Some("non-global IPv6 address".to_string());
+    if v6_in(
+        ip,
+        v6(NON_GLOBAL_V6_TEREDO_BLOCK.0),
+        NON_GLOBAL_V6_TEREDO_BLOCK.1,
+    ) && !GLOBAL_V6_EXCEPTIONS
+        .iter()
+        .any(|(net, bits)| v6_in(ip, v6(net), *bits))
+    {
+        return Some(format!(
+            "non-public IPv6 address in {}/{}",
+            NON_GLOBAL_V6_TEREDO_BLOCK.0, NON_GLOBAL_V6_TEREDO_BLOCK.1
+        ));
     }
     None
 }
 
-fn is_multicast(ip: IpAddr, tables: IpTables) -> bool {
+fn is_multicast(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_multicast(),
         // Python 3.13+: an IPv4-mapped multicast address is multicast.
-        IpAddr::V6(v) => {
-            v.is_multicast()
-                || (tables == IpTables::Py312Plus && mapped_v4(v).is_some_and(|m| m.is_multicast()))
-        }
+        IpAddr::V6(v) => v.is_multicast() || mapped_v4(v).is_some_and(|m| m.is_multicast()),
     }
 }
 
-fn is_unspecified(ip: IpAddr, tables: IpTables) -> bool {
+fn is_unspecified(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_unspecified(),
         // Python 3.13+: ::ffff:0.0.0.0 is unspecified.
-        IpAddr::V6(v) => {
-            v.is_unspecified()
-                || (tables == IpTables::Py312Plus
-                    && mapped_v4(v).is_some_and(|m| m.is_unspecified()))
-        }
+        IpAddr::V6(v) => v.is_unspecified() || mapped_v4(v).is_some_and(|m| m.is_unspecified()),
     }
 }
 
-/// Block reason if `ip_str` is disallowed, or `None` if allowed.
-pub fn validate_ip_with(ip_str: &str, allow_private: bool, tables: IpTables) -> Option<String> {
+/// Block reason if `ip_str` is disallowed, or `None` if allowed (explicit Python 3.12+ CIDR tables).
+pub fn validate_ip(ip_str: &str, allow_private: bool) -> Option<String> {
     let bare = ip_str.split('%').next().unwrap_or(ip_str);
     let Some(ip) = parse_ip_strict(bare) else {
         return Some(format!("invalid IP address '{}'", chars_prefix(ip_str, 60)));
     };
     if allow_private {
-        if is_multicast(ip, tables) || is_unspecified(ip, tables) {
+        if is_multicast(ip) || is_unspecified(ip) {
             return Some("multicast or unspecified IP address".to_string());
         }
         return None;
     }
     match ip {
         IpAddr::V4(v) => v4_block_reason(v),
-        IpAddr::V6(v) => v6_block_reason(v, tables),
+        IpAddr::V6(v) => v6_block_reason(v),
     }
-}
-
-/// Block reason if `ip_str` is disallowed, or `None` if allowed (Python 3.12+ tables).
-pub fn validate_ip(ip_str: &str, allow_private: bool) -> Option<String> {
-    validate_ip_with(ip_str, allow_private, DEFAULT_TABLES)
 }
 
 /// Parsed upstream target.
@@ -992,4 +983,60 @@ pub fn validate_upstream_url(
 /// True if the upstream URL is blocked.
 pub fn upstream_url_blocked(url: &str, allow_private: bool) -> bool {
     validate_upstream_url(url, allow_private).1.is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_headers_cover_all_singletons_case_insensitively() {
+        assert!(validate_duplicate_headers(&[
+            ("Host", "localhost"),
+            ("Origin", "http://localhost")
+        ])
+        .is_empty());
+
+        let host_dup =
+            validate_duplicate_headers(&[("Host", "localhost"), ("host", "evil.example")]);
+        assert_eq!(host_dup.len(), 1);
+        assert_eq!(host_dup[0].rule, "http.duplicate_host");
+
+        let origin_dup = validate_duplicate_headers(&[
+            ("Origin", "http://localhost"),
+            ("ORIGIN", "http://evil.example"),
+        ]);
+        assert_eq!(origin_dup.len(), 1);
+        assert_eq!(origin_dup[0].rule, "http.duplicate_origin");
+
+        for hdr in [
+            "Content-Length",
+            "Transfer-Encoding",
+            "MCP-Protocol-Version",
+            "Mcp-Session-Id",
+            "Last-Event-Id",
+            "Authorization",
+        ] {
+            let f = validate_duplicate_headers(&[(hdr, "a"), (&hdr.to_lowercase(), "b")]);
+            assert_eq!(f.len(), 1, "expected finding for duplicate {hdr}");
+            assert_eq!(f[0].rule, "http.duplicate_header");
+        }
+    }
+
+    #[test]
+    fn explicit_v6_cidr_tables_match_python_v050() {
+        assert!(validate_ip("2002:0808:0808::1", false)
+            .unwrap()
+            .contains("2002::/16"));
+        assert!(validate_ip("3fff::1", false).unwrap().contains("3fff::/20"));
+        assert!(validate_ip("64:ff9b:1::1", false)
+            .unwrap()
+            .contains("64:ff9b:1::/48"));
+        assert!(validate_ip("2001:10::1", false)
+            .unwrap()
+            .contains("2001::/23"));
+        assert!(validate_ip("2001:20::1", false).is_none());
+        assert!(validate_ip("2001:30::1", false).is_none());
+        assert!(validate_ip("64:ff9b::808:808", false).is_none());
+    }
 }

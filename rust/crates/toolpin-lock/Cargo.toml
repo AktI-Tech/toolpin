@@ -6,7 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-publish.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/toolpin-lock"
+description = "MCP lockfile v1 parsing, canonical Sigstore digests, OIDC identity policy matching, and provenance diffing."
+readme = "README.md"
+keywords = ["mcp", "security", "lockfile", "sigstore", "provenance"]
+categories = ["security", "authentication"]
+publish = true
 
 [lints]
 workspace = true

@@ -1,79 +1,53 @@
-# toolpin Stage 5: Rust rewrite foundation
+# toolpin Rust workspace (Stage 5 groundwork)
 
-Early groundwork for the Rust rewrite planned in [`docs/rust-port.md`](../docs/rust-port.md).
-Built by Akai Tek SI Lab. The Python package in `src/toolpin` is unchanged and remains the
-reference implementation; nothing here is built or published yet.
+Built by **Akai Tek SI Lab** (AKT Tech Publishing) under the Apache-2.0 license.
+See [`docs/rust-port.md`](../docs/rust-port.md) for the Stage 5 rewrite plan and [`docs/formats.md`](../docs/formats.md) for the wire and file formats.
 
-## Layout
+## Versioning
 
-The workspace lives in `rust/` so the Python packaging at the repository root is untouched.
-Crates mirror Python modules, as in the crate table in `docs/rust-port.md`:
+The workspace is versioned at **`0.5.0`** to align directly with Python `toolpin 0.5.0` and the `v0.5.0` language-neutral conformance suite under `conformance/`. All internal path dependencies carry explicit `version = "0.5.0"` alongside `path = "..."` so each crate can be published to `crates.io` in dependency order.
 
-| Crate | Python module | Status |
+## Crates & `crates.io` publish order
+
+All crates enforce `#![forbid(unsafe_code)]` via `[workspace.lints.rust]`.
+
+| Crate | Publishable | Role |
 |---|---|---|
-| `toolpin-canonical` | `canonical.py` | canonical JSON, SHA-256 hex, tool fingerprint |
-| `toolpin-findings` | `findings.py`, `references.py` | `Finding`, `Severity`, OpenCRE/ASVS 4.0.3/CWE references and lookup order |
-| `toolpin-lock` | `lockfile.py`, `signing.py`, `provenance.py` | lockfile v1 types (unsigned and with `provenance`), canonical digest, identity/issuer matching, provenance diff, URL sanitizing |
-| `toolpin-audit` | `audit.py` | audit record type, hash-chain verifier, log line writer |
-| `toolpin-http` | `http_proxy.py` (pure checks only) | Origin/Host/MCP-Protocol-Version/Mcp-Method/Mcp-Name checks, Base64 sentinel decoding, SSRF IP and URL checks |
-| `toolpin-conformance` | (tests) | `tests/conformance.rs`, loads the real files in `conformance/` |
+| `toolpin-canonical` | Yes (`0.5.0`) | Canonical JSON, SHA-256 digests, per-tool MCP fingerprinting |
+| `toolpin-findings` | Yes (`0.5.0`) | `Finding`/`Severity` types and OpenCRE / OWASP ASVS 4.0.3 / CWE reference lookup |
+| `toolpin-lock` | Yes (`0.5.0`) | Lockfile v1 parsing (incl. optional Stage 4 `definition` snapshots), Sigstore canonical digests, OIDC identity matching, URL sanitization, provenance diffing |
+| `toolpin-audit` | Yes (`0.5.0`) | Hash-chained JSONL audit record types (incl. Stage 4 `policy_sha256` and optional identity fields via `extra`), canonical line writer, chain verifier |
+| `toolpin-http` | Yes (`0.5.0`) | Pure Streamable HTTP guards: duplicate singleton headers (RFC 9110 §7.2 -> HTTP 400), Host/Origin/MCP headers, explicit Python 3.12+/IANA SSRF CIDR tables |
+| `toolpin-conformance` | **No** (`publish = false`) | Integration test harness loading repo-root `conformance/*.json` files |
 
-Not started yet: `toolpin-screen`, `toolpin-redact`, `toolpin-policy`, `toolpin-sarif`,
-`toolpin-mcp`, `toolpin-confirm`, `toolpin-otel`, `toolpin-proxy`, `toolpin-cli`, the OWASP rule
-map, and Sigstore bundle verification itself (only the digest and identity policy are here).
+Publish order to `crates.io` (once `rust/` is pushed to `AktI-Tech/toolpin` and `crates.io` credentials are configured):
 
-## Build and test
+1. `toolpin-canonical` and `toolpin-findings` (no internal dependencies)
+2. `toolpin-lock` and `toolpin-audit` (depend on `toolpin-canonical` / `toolpin-findings`)
+3. `toolpin-http` (depends on `toolpin-findings`)
+
+Do **not** publish `toolpin-conformance` (`publish = false`; its tests read `conformance/` outside the crate directory).
+
+## Stage 4 (`v0.5.0`) conformance parity
+
+| Conformance suite | Status in Rust | Coverage details |
+|---|---|---|
+| `conformance/canonical.json` | **Implemented** | 9/9 cases (`toolpin-canonical`) |
+| `conformance/references.json` | **Implemented** | 126/126 rule keys (`toolpin-findings`) |
+| `conformance/lockfile-signing.json` | **Implemented** | 16/16 cases: canonical digest (1), identity match (6), URL sanitize (3), provenance diff (6) (`toolpin-lock`) |
+| `conformance/http-proxy.json` | **Implemented (pure checks)** | 73/73 pure cases: `origin_cases` (9), `host_cases` (6), `protocol_version_cases` (6), `mcp_header_cases` (6), `ssrf_ip_cases` (31, explicit Python 3.12+ CIDR tables), `ssrf_url_cases` (7), `duplicate_header_cases` (8, RFC 9110 §7.2 HTTP 400). Live network `probe_cases` (6) are deferred to the Stage 5 HTTP proxy/CLI crate. |
+| `conformance/pinning.json` | **Partial** | 3/3 `fingerprint_cases` implemented (`toolpin-canonical`); 5 `drift_cases` (field-level diff & annotation-weakening) deferred to Stage 5. |
+| `conformance/screen.json`, `redact.json`, `policy.json`, `policy-invalid.json`, `fuzz-seeds.json`, `relay/*.json` (25 files) | **Deferred (Stage 5)** | Schema-readability checked only; screener, redactor, policy engine, and relay crates are not ported yet. |
+| `conformance/classifier.json`, `client-config.json`, `policy-diff.json`, `multi-server.json`, `a2a.json`, `sandbox.json`, `audit-head.json`, `advisory.json` | **Deferred (Stage 5)** | Schema-readability checked only; Stage 4 modules (`classifier`, `client_config`, `policydiff`, `multi_server`, `a2a`, `sandbox`, `audit_head`, `advisory`) are not ported yet. |
+
+## Upstream `rmcp` PR #1650 note (`validate_mcp_headers`)
+
+`modelcontextprotocol/rust-sdk` (`rmcp`) `main` merged PR `#1650`, which accepts JSON-RPC notifications without an `Mcp-Method` header. `toolpin-http::validate_mcp_headers` intentionally remains aligned with `toolpin v0.5.0` Python (`src/toolpin/http_proxy.py`) and `conformance/http-proxy.json` — in `strict = true` mode, any JSON-RPC object with a `method` field requires a matching `Mcp-Method` header. Rust will not silently diverge from Python; if `toolpin` relaxes strict `Mcp-Method` enforcement for notifications in a future release, Python, `conformance/http-proxy.json`, and `toolpin-http` should be updated together.
+
+## Running checks
 
 ```bash
-cd rust
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt --all --check
+cargo test --manifest-path rust/Cargo.toml --workspace
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+cargo fmt --manifest-path rust/Cargo.toml --check
 ```
-
-`unsafe` is forbidden in every crate (`[workspace.lints.rust] unsafe_code = "forbid"`).
-
-## Dependencies (pinned in `rust/Cargo.lock`)
-
-| Crate | Version | Why |
-|---|---|---|
-| `serde` | 1.0.230 | derives |
-| `serde_json` | 1.0.157 (`arbitrary_precision`, `float_roundtrip`) | keeps the exact number token: integers beyond 64 bits and `1` vs `1.0` survive parsing, as with Python `json` |
-| `sha2` | 0.11.0 | SHA-256. 0.11.3 needs rustc >= 1.88; this toolchain is 1.85.1 |
-| `thiserror` | 2.0.24 | error types |
-| `base64` | 0.23.1 | MCP Base64 sentinel decoding (trailing bits allowed, as Python's `validate=True`) |
-| `regex` | 1.13.2 | `--cert-identity-regexp` matching |
-
-Hex encoding is a few lines, so no `hex` crate is used.
-
-## Python and Rust differences found so far
-
-* **Float formatting.** `serde_json` writes the same shortest digits as Python but not the
-  same layout (`1e-7` vs `1e-07`, `1e-5` vs `0.00001`, `1e15` vs `1e+15`).
-  `toolpin-canonical` reformats to Python's layout. Checked byte for byte against Python on
-  26,004 random and edge-case documents.
-* **Number parsing.** With `arbitrary_precision`, `serde_json` keeps `-0` as `-0`; Python
-  reads it as `0`. Overflow (`1e400`) stays a big token in `serde_json`, while Python gives
-  `inf`; underflow (`1e-400`) becomes `0.0` in both once converted to `f64`.
-* **Non-standard JSON.** Python `json.loads` accepts `NaN`, `Infinity`, `-Infinity` and lone
-  surrogate escapes (`"\ud800"`); `serde_json` rejects all of them. Lone surrogates cannot be
-  hashed in Python either (`UnicodeEncodeError` when encoding to UTF-8).
-* **Nesting.** `serde_json` stops at 128 levels; Python raises `RecursionError` much deeper.
-* **Key order.** Rust `str` order equals Unicode code-point order, so sorted keys match
-  Python, including keys outside the Basic Multilingual Plane (unlike JCS UTF-16 order).
-* **SSRF IP tables depend on the Python version.** `ipaddress` changed in 3.12: 6to4
-  (`2002::/16`), `3fff::/20` and `64:ff9b:1::/48` became non-global, `2001:20::/28` and
-  `2001:30::/28` became global, and IPv4-mapped loopback/multicast/unspecified addresses
-  gained those properties. So `toolpin http` on Python 3.11 and on 3.12/3.13 can disagree
-  about the same upstream address. The Rust checks default to the 3.12/3.13 tables
-  (`IpTables::Py312Plus`); `IpTables::Py311` selects the older ones.
-* **Base64 sentinel.** Python's `b64decode(validate=True)` accepts non-zero trailing bits
-  (`YR==` decodes to `a`); the `base64` crate rejects them unless
-  `with_decode_allow_trailing_bits(true)` is set, which is what the Rust port does.
-* **Errors vs. exceptions.** Python raises on a non-object audit line (`TypeError`) and on an
-  invalid port or IPv6 literal in `sanitize_url` (`ValueError`). Rust returns a failed
-  verification or `None` instead.
-* **Provenance null vs. absent.** Serde reads a JSON `null` into `Option<Option<T>>` as
-  `None` by default, which would drop explicit nulls and change the signed digest. The
-  provenance struct uses a custom deserializer so absent and `null` stay different. Digests
-  are always computed from the parsed JSON value.

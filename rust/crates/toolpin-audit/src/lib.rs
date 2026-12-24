@@ -232,3 +232,41 @@ pub fn record_line(record: &Value) -> String {
     s.push('\n');
     s
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage4_policy_sha256_and_identity_fields_verify() {
+        let mut rec = serde_json::json!({
+            "seq": 0,
+            "ts": "2026-12-24T00:00:00Z",
+            "event": "tool_call",
+            "owasp": ["MCP01"],
+            "prev": GENESIS,
+            "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "agent_id": "agent-1",
+            "principal_sub": "user-42",
+            "actor_act": {"sub": "svc-proxy"},
+            "credential_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        });
+        let h = record_hash(&rec);
+        rec.as_object_mut()
+            .unwrap()
+            .insert("hash".into(), Value::String(h));
+        let line = record_line(&rec);
+        let res = verify_bytes(line.as_bytes());
+        assert!(res.ok, "verify failed: {}", res.message);
+        assert_eq!(res.records, 1);
+        let parsed: AuditRecord = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            parsed.extra.get("policy_sha256").and_then(Value::as_str),
+            Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        );
+        assert_eq!(
+            parsed.extra.get("agent_id").and_then(Value::as_str),
+            Some("agent-1")
+        );
+    }
+}

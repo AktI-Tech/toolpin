@@ -11,20 +11,20 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.85"
 license = "Apache-2.0"
 authors = ["Akai Tek SI Lab / AKT Tech Publishing"]
 repository = "https://github.com/AktI-Tech/toolpin"
-publish = false
+homepage = "https://akti-tech.github.io/toolpin/"
 
 [workspace.dependencies]
-toolpin-canonical = { path = "crates/toolpin-canonical" }
-toolpin-findings = { path = "crates/toolpin-findings" }
-toolpin-lock = { path = "crates/toolpin-lock" }
-toolpin-audit = { path = "crates/toolpin-audit" }
-toolpin-http = { path = "crates/toolpin-http" }
+toolpin-canonical = { version = "0.5.0", path = "crates/toolpin-canonical" }
+toolpin-findings = { version = "0.5.0", path = "crates/toolpin-findings" }
+toolpin-lock = { version = "0.5.0", path = "crates/toolpin-lock" }
+toolpin-audit = { version = "0.5.0", path = "crates/toolpin-audit" }
+toolpin-http = { version = "0.5.0", path = "crates/toolpin-http" }
 serde = { version = "1.0.230", features = ["derive"] }
 # arbitrary_precision keeps the exact number token so ints beyond u64 and the
 # int/float distinction survive parsing (Python json does the same).

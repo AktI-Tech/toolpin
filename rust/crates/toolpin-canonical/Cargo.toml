@@ -6,7 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-publish.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/toolpin-canonical"
+description = "Canonical JSON serialization, SHA-256 digests, and MCP tool fingerprinting compatible with toolpin."
+readme = "README.md"
+keywords = ["mcp", "json", "canonical", "sha256", "security"]
+categories = ["encoding", "cryptography"]
+publish = true
 
 [lints]
 workspace = true

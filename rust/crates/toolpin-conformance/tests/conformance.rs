@@ -410,3 +410,99 @@ fn stage1_2_vector_files_are_readable() {
         "stage 1/2 files readable: 5 unit files + {relay} relay vectors (behaviour not ported yet)"
     );
 }
+
+#[test]
+fn http_duplicate_header_vectors() {
+    let doc = load("conformance/http-proxy.json");
+    let cases = doc["duplicate_header_cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 8);
+    for case in cases {
+        let headers: Vec<(String, String)> = case["headers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|pair| {
+                let arr = pair.as_array().unwrap();
+                (
+                    arr[0].as_str().unwrap().to_string(),
+                    arr[1].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        let findings = toolpin_http::validate_duplicate_headers(&headers);
+        let rules: Vec<String> = findings.iter().map(|f| f.rule.clone()).collect();
+        assert_eq!(rules, strings(case, "expect_rules"), "{}", s(case, "id"));
+        let expect_status = case["expect_status"].as_u64();
+        if findings.is_empty() {
+            assert_eq!(expect_status, None, "{}", s(case, "id"));
+        } else {
+            assert_eq!(expect_status, Some(400), "{}", s(case, "id"));
+        }
+    }
+    println!(
+        "http-proxy.json duplicate_header_cases: {} passed",
+        cases.len()
+    );
+}
+
+#[test]
+fn pinning_fingerprint_vectors() {
+    let doc = load("conformance/pinning.json");
+    assert_eq!(s(&doc, "schema"), "toolpin-conformance-pinning/1");
+    let cases = doc["fingerprint_cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let tools = case["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 2, "{}", s(case, "id"));
+        let fp0 = toolpin_canonical::tool_fingerprint(&tools[0]);
+        let fp1 = toolpin_canonical::tool_fingerprint(&tools[1]);
+        assert_eq!(
+            fp0 == fp1,
+            case["same"].as_bool().unwrap(),
+            "{}",
+            s(case, "id")
+        );
+    }
+    println!(
+        "pinning.json fingerprint_cases: {} passed (drift_cases deferred to Stage 5)",
+        cases.len()
+    );
+}
+
+#[test]
+fn stage4_deferred_vector_files_are_readable() {
+    // Schema readability check only: behavior for these Stage 4 modules is deferred to Stage 5.
+    for (file, schema) in [
+        (
+            "conformance/classifier.json",
+            "toolpin-conformance-classifier-v1",
+        ),
+        (
+            "conformance/client-config.json",
+            "toolpin-conformance-client-config/1",
+        ),
+        ("conformance/pinning.json", "toolpin-conformance-pinning/1"),
+        (
+            "conformance/policy-diff.json",
+            "toolpin-conformance-policy-diff/1",
+        ),
+        (
+            "conformance/multi-server.json",
+            "toolpin-conformance-multi-server/1",
+        ),
+        ("conformance/a2a.json", "toolpin-conformance-a2a/1"),
+        ("conformance/sandbox.json", "toolpin-conformance-sandbox/1"),
+        (
+            "conformance/audit-head.json",
+            "toolpin-conformance-audit-head/1",
+        ),
+        (
+            "conformance/advisory.json",
+            "toolpin-conformance-advisory/1",
+        ),
+    ] {
+        let doc = load(file);
+        assert_eq!(s(&doc, "schema"), schema, "{file}");
+    }
+    println!("stage 4 deferred files readable: 9 unit files (behavior not ported yet)");
+}

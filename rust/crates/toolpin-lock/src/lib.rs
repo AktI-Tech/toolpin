@@ -50,6 +50,9 @@ pub struct ToolEntry {
     /// SHA-256 of the canonical `inputSchema`.
     #[serde(rename = "inputSchema_sha256")]
     pub input_schema_sha256: String,
+    /// Optional (Stage 4) redacted snapshot of the approved tool definition for field-level diffs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Value>,
 }
 
 /// One pinned prompt, resource or resource template.
@@ -512,4 +515,30 @@ pub fn parse_port(p: &str) -> Option<Option<u32>> {
         return None;
     }
     Some(Some(n as u32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_entry_definition_snapshot_optional_roundtrip() {
+        let raw = r#"{
+            "version": 1,
+            "generator": "toolpin 0.5.0",
+            "pinned_at": "2026-12-24T00:00:00Z",
+            "server": {"name": "demo", "version": "1.0", "instructions_sha256": null},
+            "tools": {
+                "ping": {
+                    "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                    "description": "Ping",
+                    "inputSchema_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "definition": {"name": "ping", "description": "Ping"}
+                }
+            }
+        }"#;
+        let v = parse_lock(raw).unwrap();
+        let lf = typed(&v).unwrap();
+        assert!(lf.tools["ping"].definition.is_some());
+    }
 }
