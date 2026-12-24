@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import socket
 import sys
@@ -26,6 +27,37 @@ from toolpin.proxy import Proxy, ProxyConfig
 from toolpin.session import SessionTaint
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _bwrap_ro_binds_for_python(py_bin: str) -> list[str]:
+    """Default bwrap read-only binds plus the interpreter's install prefix.
+
+    CI runners (for example GitHub Actions setup-python) install Python outside the
+    default system paths, e.g. /opt/hostedtoolcache/Python/<ver>/x64/bin/python3.
+    Note that a non-empty ``fs_read_only`` replaces the defaults in sandbox.py, so the
+    defaults are repeated here. Only narrow install prefixes are added, never "/".
+    """
+    binds = [p for p in sandbox.DEFAULT_BWRAP_RO_BINDS if os.path.exists(p)]
+    system_roots = ("/usr", "/bin", "/lib", "/lib64", "/etc")
+    too_broad = {"/", "/opt", "/home", "/root", "/tmp", "/var", "/usr/local"}
+    raw = Path(py_bin)
+    candidates = [
+        raw.parent,  # keeps the invoked path visible when py_bin is a symlink
+        raw.parent.parent,
+        raw.resolve().parents[1],
+        Path(sys.prefix),
+        Path(sys.base_prefix),
+    ]
+    for cand in candidates:
+        for path in (cand, cand.resolve()):
+            text = str(path)
+            if text in too_broad or not path.is_dir():
+                continue
+            if any(text == r or text.startswith(r + "/") for r in system_roots):
+                continue
+            if text not in binds:
+                binds.append(text)
+    return binds
 
 
 # ------------------------------------------------------------------ helpers
@@ -614,6 +646,9 @@ def test_run_real_bwrap_when_available(tmp_path: Path, monkeypatch):
                 "env_allowlist": ["PATH"],
                 "env_extra": {"IN_BWRAP": "1"},
                 "fs_read_write": [str(tmp_path)],
+                "fs_read_only": _bwrap_ro_binds_for_python(
+                    shutil.which("python3") or sys.executable
+                ),
             }
         ),
         encoding="utf-8",
