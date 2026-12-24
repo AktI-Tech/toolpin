@@ -53,6 +53,14 @@ versioning.
   fail closed: validation reports a high-severity `a2a.insecure_url` finding ("blocked by
   SSRF guard: malformed upstream URL ..."), and fetching raises `A2AError`. Valid IPv4, IPv6
   and hostname URLs are checked unchanged.
+- **Provenance URL sanitizing crash on malformed URLs** (`provenance.py`, `sanitize_url`):
+  an upstream URL or `--source-repo` value with an unclosed or reversed bracket, an invalid
+  IPv6 literal (for example `https://[169.254.169.254/`), or an out-of-range or non-numeric
+  port (for example `https://example.com:99999/`) raised `ValueError` from
+  `urllib.parse.urlsplit` or `SplitResult.port` during provenance extraction. Such URLs are
+  now dropped (`upstream_url` / `source_repository` recorded as `null`), the same as any
+  other URL without a scheme and host, so nothing from the malformed URL, including
+  userinfo, query strings or fragments, is stored. Valid URLs are sanitized unchanged.
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
