@@ -101,3 +101,70 @@ def test_demo_policy_loads():
     p = Policy.load(POLICY)
     assert not p.is_tool_allowed("run_shell")
     assert p.screen_results == "flag"
+
+
+def _symlink_tree(tmp_path):
+    allowed = tmp_path / "project"
+    (allowed / "sub").mkdir(parents=True)
+    (allowed / "a.txt").write_text("ok", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("s", encoding="utf-8")
+    (allowed / "escape").symlink_to("/etc")
+    (allowed / "escape_file").symlink_to(outside / "secret.txt")
+    (allowed / "inside_link").symlink_to(allowed / "sub")
+    alias = tmp_path / "alias"
+    alias.symlink_to(allowed)
+    (tmp_path / "projectX").mkdir()
+    return allowed, alias
+
+
+def test_path_symlink_escape_denied(tmp_path):
+    allowed, _ = _symlink_tree(tmp_path)
+    prefixes = [str(allowed)]
+    assert not path_allowed(str(allowed / "escape" / "passwd"), prefixes)
+    assert not path_allowed(str(allowed / "escape_file"), prefixes)
+    # Non-existent file below a symlinked directory that leaves the prefix.
+    assert not path_allowed(str(allowed / "escape" / "new" / "file.txt"), prefixes)
+    p = pol(read_file={"args": {"path": {"path_prefixes": prefixes}}})
+    d = p.check_call("read_file", {"path": str(allowed / "escape" / "shadow")})
+    assert not d.allowed and d.findings[0].rule == "policy.arg_path"
+
+
+def test_path_symlink_to_allowed_dir(tmp_path):
+    allowed, alias = _symlink_tree(tmp_path)
+    prefixes = [str(allowed)]
+    # Symlink inside the prefix that points to another directory inside it.
+    assert path_allowed(str(allowed / "inside_link" / "b.txt"), prefixes)
+    # The allowed prefix itself reached through a symlink.
+    assert path_allowed(str(alias / "a.txt"), prefixes)
+    assert path_allowed(str(allowed / "a.txt"), [str(alias)])
+    # Plain paths and not-yet-existing files inside the prefix stay allowed.
+    assert path_allowed(str(allowed / "a.txt"), prefixes)
+    assert path_allowed(str(allowed / "new" / "deep" / "f.txt"), prefixes)
+
+
+def test_path_prefix_collision_after_resolution(tmp_path):
+    allowed, _ = _symlink_tree(tmp_path)
+    sibling = tmp_path / "projectX"
+    (sibling / "link").symlink_to(allowed)
+    assert not path_allowed(str(sibling / "a"), [str(allowed)])
+    # A colliding sibling is denied even when its own name starts with the prefix.
+    assert not path_allowed(str(sibling), [str(allowed)])
+    # A symlink in the sibling that points into the allowed prefix is judged by its target.
+    assert path_allowed(str(sibling / "link" / "a.txt"), [str(allowed)])
+    (sibling / "out").symlink_to(tmp_path / "outside")
+    assert not path_allowed(str(sibling / "out" / "secret.txt"), [str(allowed)])
+    # A prefix that is itself a symlink to /etc allows what really lives in /etc.
+    etc_alias = tmp_path / "etc_alias"
+    etc_alias.symlink_to("/etc")
+    assert path_allowed(str(etc_alias / "passwd"), [str(etc_alias)])
+    assert not path_allowed(str(allowed / "escape" / "passwd"), [str(allowed)])
+
+
+def test_path_symlink_loop_fails_closed_or_lexical(tmp_path):
+    allowed = tmp_path / "project"
+    allowed.mkdir()
+    (allowed / "loop").symlink_to(allowed / "loop")
+    path_allowed(str(allowed / "loop" / "x"), [str(allowed)])  # must not raise
+    assert not path_allowed(str(allowed / "a\x00b"), [str(allowed)])
