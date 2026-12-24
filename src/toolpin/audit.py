@@ -264,7 +264,10 @@ def verify_head_receipt(
             expected_mac = hmac.new(
                 key_bytes, canonical_json(body).encode("utf-8"), hashlib.sha256
             ).hexdigest()
-            if not hmac.compare_digest(expected_mac, sig["mac"]):
+            # Compare UTF-8 bytes: hmac.compare_digest raises TypeError on str values
+            # with non-ASCII characters, and a non-ASCII mac can never match the hex digest.
+            claimed_mac = sig["mac"].encode("utf-8", "surrogatepass")
+            if not hmac.compare_digest(expected_mac.encode("ascii"), claimed_mac):
                 findings.append(
                     Finding(
                         "audit.head_invalid",
