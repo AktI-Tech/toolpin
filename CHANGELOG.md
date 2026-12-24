@@ -27,6 +27,13 @@ versioning.
   `conformance/client-config.json` (`host_permission_cases`) and new screen vectors in
   `conformance/screen.json`.
 
+### Fixed
+- **Audit head verification crash on non-ASCII `mac`** (`audit.py`, `verify_head_receipt`):
+  a signed head receipt whose `signature.mac` contained non-ASCII characters (including lone
+  surrogates from JSON `\ud800` escapes) raised `TypeError` from `hmac.compare_digest`.
+  The MAC is now compared as UTF-8 bytes, so such receipts fail closed with
+  `audit.head_invalid` ("signature verification failed"). Valid receipts verify unchanged.
+
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
   candidates, and decoded candidates of at most 4 KiB; percent-decoding runs at most twice.
