@@ -17,6 +17,17 @@ versioning.
   that connection (the class of problem behind CVE-2025-66414 and CVE-2025-66416) is not
   prevented. Enabling it changes the policy digest; policies that leave it off keep theirs.
 
+- **Advisory checks for client-config scans and launches** (#19): `toolpin scan --config/--dir/--discover
+  --advisory-bundle FILE` (and `--verify-canary`) now checks the packages launched by each stdio
+  server entry (`command` + `args`) against the offline advisory bundle; previously the bundle was
+  silently ignored in config mode. Matches are reported as `advisory.malicious_package` /
+  `advisory.vulnerable_package` with `location="config"` (lockfile and command scans keep
+  `location="lock"`) and count toward `--fail-on`. Remote `url` entries have no launcher package
+  and are skipped. `pnpm dlx` launchers are now recognized alongside `npx`, `npm`, `pnpx`, `bunx`,
+  `uvx`, `pipx` and `docker run`. `toolpin run` gains `--advisory-bundle`, `--verify-canary` and
+  `--require-clean-advisories`: a match is a warning by default, and with
+  `--require-clean-advisories` the launch is refused (exit 2) on a match, a missing, unreadable or
+  empty bundle, or a failed `MAL-0000-CANARY` positive control.
 - **Obfuscation-aware injection screening** (`screen.py`, `screen_variants.py`): before
   phrase matching, the screen also reads variants with single-letter separators collapsed
   (`i.g.n.o.r.e`, `i-g-n-o-r-e`, `i_g_n_o_r_e`, `i g n o r e` with wider word gaps),
