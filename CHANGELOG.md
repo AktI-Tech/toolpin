@@ -46,6 +46,13 @@ versioning.
   client verbatim, because `resultType` is skipped by result redaction. Unknown
   `resultType` values are now dropped (clients treat a missing `resultType` as
   `"complete"`). Found by the relay-server fuzzer (crash-6052-02).
+- **A2A Agent Card crash on malformed IPv6 / bracketed URLs** (`a2a.py`, `_check_card_url`
+  and `fetch_agent_card`): an Agent Card whose `url` had an unclosed or reversed bracket or
+  an invalid IPv6 literal (for example `http://[169.254.169.254/`), or such a URL passed to
+  `toolpin a2a check --url`, raised `ValueError` from `urllib.parse.urlsplit`. Such URLs now
+  fail closed: validation reports a high-severity `a2a.insecure_url` finding ("blocked by
+  SSRF guard: malformed upstream URL ..."), and fetching raises `A2AError`. Valid IPv4, IPv6
+  and hostname URLs are checked unchanged.
 
 ### Work limits
 - Variant and decoding work is limited to the first 64 KiB of each text, at most 32 decoded
