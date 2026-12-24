@@ -325,6 +325,22 @@
             "flag",
             "block"
           ]
+        },
+        "instructions": {
+          "description": "Changed server instructions: flag (default) reports and forwards them, block withholds them and sends a notice, off ignores the change",
+          "anyOf": [
+            {
+              "enum": [
+                "block",
+                "flag",
+                "off"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
         }
       }
     },
