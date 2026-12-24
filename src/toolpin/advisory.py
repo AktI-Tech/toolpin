@@ -158,6 +158,14 @@ def extract_packages_from_command(
                     PackageRef(name=m.group(1), version=m.group(2), ecosystem="pypi", source=source)
                 )
                 break
+    elif launcher == "pnpm" and len(args) >= 2 and args[0] == "dlx":
+        for a in args[1:]:
+            m = _NPM_SPEC_RE.match(a)
+            if m:
+                refs.append(
+                    PackageRef(name=m.group(1), version=m.group(2), ecosystem="npm", source=source)
+                )
+                break
     elif launcher == "docker" and len(args) >= 2 and args[0] == "run":
         img = args[-1]
         if ":" in img:

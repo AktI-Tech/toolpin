@@ -172,6 +172,55 @@ def _apply_classifier_args(policy: Policy, args: argparse.Namespace) -> None:
         policy.classifier_threshold = args.classifier_threshold
 
 
+def _check_launch_advisories(
+    args: argparse.Namespace, command: list[str]
+) -> tuple[bool, list[Finding]]:
+    """Offline advisory check of the server command before 'toolpin run' launches it.
+
+    Returns (blocked, findings). With --require-clean-advisories the check fails closed:
+    a missing or unreadable advisory bundle, a failed positive-control canary, or any
+    advisory match refuses the launch.
+    """
+    require = bool(getattr(args, "require_clean_advisories", False))
+    bundle = getattr(args, "advisory_bundle", None)
+    canary = bool(getattr(args, "verify_canary", False))
+    if not (require or bundle or canary):
+        return False, []
+    if require and not bundle:
+        return True, [
+            Finding(
+                "advisory.invalid_bundle",
+                "high",
+                "--require-clean-advisories given but no --advisory-bundle FILE provided",
+                location="lock",
+            )
+        ]
+    from toolpin import advisory
+
+    packages = advisory.extract_packages_from_command(command, source="command")
+    findings = run_advisory_check(bundle, packages, verify_canary_flag=canary or require)
+    if require and bundle:
+        advisories, b_findings = advisory.load_advisory_bundle(bundle)
+        if not b_findings and not advisories:
+            findings.append(
+                Finding(
+                    "advisory.invalid_bundle",
+                    "high",
+                    f"advisory bundle {bundle} contains no advisories; refusing to launch "
+                    "with --require-clean-advisories",
+                    location="lock",
+                )
+            )
+    if require and findings and getattr(args, "audit", None):
+        audit.AuditLog(args.audit).log(
+            "advisory_check",
+            owasp=sorted({o for f in findings for o in f.owasp}),
+            findings=[f.to_dict() for f in findings],
+            decision="deny",
+        )
+    return bool(require and findings), findings
+
+
 def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
     if not command:
         print("error: usage: toolpin run [options] -- <server command...>", file=sys.stderr)
@@ -195,6 +244,12 @@ def cmd_run(args: argparse.Namespace, command: list[str]) -> int:
         prefix = "error" if blocked else "[toolpin] WARNING"
         print(f"{prefix}: [{f.severity}] {f.rule}: {f.message}{_refs(f)}", file=sys.stderr)
     if blocked:
+        return 2
+    adv_blocked, adv_findings = _check_launch_advisories(args, command)
+    for f in adv_findings:
+        prefix = "error" if adv_blocked else "[toolpin] WARNING"
+        print(f"{prefix}: [{f.severity}] {f.rule}: {f.message}{_refs(f)}", file=sys.stderr)
+    if adv_blocked:
         return 2
     policy = Policy.load(args.policy)
     for w in policy.warnings:
@@ -869,6 +924,24 @@ def build_parser() -> argparse.ArgumentParser:
         "(needs toolpin[otel] and OTEL_EXPORTER_OTLP_ENDPOINT); env TOOLPIN_OTEL",
     )
     r.add_argument("--otel-file", metavar="FILE", help="span file for --otel file")
+    r.add_argument(
+        "--advisory-bundle",
+        metavar="FILE",
+        help="offline JSON advisory bundle (toolpin-advisory-bundle/1 or OSV) checked against "
+        "the server command before launch (warns unless --require-clean-advisories)",
+    )
+    r.add_argument(
+        "--verify-canary",
+        action="store_true",
+        help="run built-in positive-control canary (MAL-0000-CANARY) to verify the advisory "
+        "matcher fires",
+    )
+    r.add_argument(
+        "--require-clean-advisories",
+        action="store_true",
+        help="fail closed (exit 2) if the server command matches --advisory-bundle, the bundle "
+        "is missing, unreadable or empty, or the MAL-0000-CANARY positive control fails",
+    )
     classifier_opts(r)
     add_session_opts(r)
     r.add_argument("-v", "--verbose", action="store_true", help="log decisions to stderr")

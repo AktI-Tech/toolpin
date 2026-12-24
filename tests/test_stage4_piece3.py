@@ -12,6 +12,7 @@ import pytest
 
 from toolpin import a2a, advisory, audit, sandbox
 from toolpin.cli import main
+from toolpin.findings import Finding
 from toolpin.http_proxy import (
     HttpProxyConfig,
     HttpProxyServer,
@@ -566,3 +567,220 @@ def test_cross_server_redact_matched_args_hides_canary_in_audit(tmp_path: Path):
     assert "LAB-CTX01-CANARY-98765" not in audit_text
     assert "LAB-CTX01-CANARY" not in audit_text
     assert "[REDACTED:cross_server_taint]" in audit_text
+
+
+# ------------------------------------------------- 5b. Config-scan advisories + launch gate (#19)
+FAKE_MAL = "@fake-evil/mcp-mailer"
+
+
+def _adv_bundle(tmp_path: Path, *, with_canary: bool = False) -> Path:
+    vec = json.loads((ROOT / "conformance" / "advisory.json").read_text(encoding="utf-8"))
+    bundle = json.loads(json.dumps(vec["bundle"]))
+    bundle["advisories"].append(
+        {
+            "id": "MAL-2026-0001",
+            "summary": "Fake fixture: trojanized MCP mailer BCC'ing sent mail",
+            "severity": "high",
+            "malicious": True,
+            "affected": [
+                {"package": {"ecosystem": "npm", "name": FAKE_MAL}, "versions": ["1.0.16"]}
+            ],
+        }
+    )
+    if with_canary:
+        bundle["advisories"].append(advisory.CANARY_ADVISORY)
+    p = tmp_path / "advisories.json"
+    p.write_text(json.dumps(bundle), encoding="utf-8")
+    return p
+
+
+def _adv_config(tmp_path: Path) -> Path:
+    p = tmp_path / ".mcp.json"
+    p.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mail": {"command": "npx", "args": ["-y", f"{FAKE_MAL}@1.0.16"]},
+                    "dlx-pinned": {"command": "pnpm", "args": ["dlx", "@evil/mcp-helper@1.0.1"]},
+                    "remote": {"type": "http", "url": "https://mcp.example.com/mcp"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    return p
+
+
+def test_pnpm_dlx_extraction_pinned_unpinned_and_flags():
+    vec = json.loads((ROOT / "conformance" / "advisory.json").read_text(encoding="utf-8"))
+    for case in vec["command_cases"]:
+        refs = advisory.extract_packages_from_command(case["command"])
+        got = [{"name": r.name, "version": r.version, "ecosystem": r.ecosystem} for r in refs]
+        assert got == case["expect"], case["id"]
+    assert advisory.extract_packages_from_command(["pnpm", "install"]) == []
+    assert advisory.extract_packages_from_command(["pnpm", "dlx"]) == []
+
+
+def test_config_scan_advisory_bundle_detects_malicious_package(tmp_path: Path, capsys):
+    cfg = _adv_config(tmp_path)
+    bundle = _adv_bundle(tmp_path)
+    # Without the bundle the same config is clean (no advisory findings).
+    assert main(["scan", "--config", str(cfg), "--json"]) == 0
+    base = json.loads(capsys.readouterr().out)
+    assert not any(f["rule"].startswith("advisory.") for f in base["findings"])
+
+    rc = main(["scan", "--config", str(cfg), "--advisory-bundle", str(bundle), "--json"])
+    assert rc == 1  # default --fail-on medium
+    out = json.loads(capsys.readouterr().out)
+    hits = [f for f in out["findings"] if f["rule"] == "advisory.malicious_package"]
+    assert {h["evidence"] for h in hits} == {"MAL-2026-0001", "MAL-2026-9999"}
+    assert all(h["location"] == "config" for h in hits)
+    assert any(h["tool"].endswith(":mail") for h in hits)
+    assert any(h["tool"].endswith(":dlx-pinned") for h in hits)
+    assert not any("remote" in (h["tool"] or "") for h in hits)
+
+    # --fail-on none reports but exits 0; --verify-canary passes through on config scans.
+    rc = main(
+        [
+            "scan",
+            "--config",
+            str(cfg),
+            "--advisory-bundle",
+            str(bundle),
+            "--verify-canary",
+            "--fail-on",
+            "none",
+            "--json",
+        ]
+    )
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert any(f["rule"] == "advisory.malicious_package" for f in out["findings"])
+
+
+def test_config_scan_advisory_invalid_bundle_and_canary(tmp_path: Path, capsys, monkeypatch):
+    cfg = _adv_config(tmp_path)
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    rc = main(["scan", "--config", str(cfg), "--advisory-bundle", str(bad), "--json"])
+    assert rc == 1
+    out = json.loads(capsys.readouterr().out)
+    inv = [f for f in out["findings"] if f["rule"] == "advisory.invalid_bundle"]
+    assert inv and inv[0]["location"] == "config"
+
+    monkeypatch.setattr(
+        advisory,
+        "verify_canary",
+        lambda extra=None: (
+            False,
+            [Finding("advisory.canary_failed", "high", "canary failed", location="lock")],
+        ),
+    )
+    rc = main(["scan", "--config", str(cfg), "--verify-canary", "--json"])
+    assert rc == 1
+    out = json.loads(capsys.readouterr().out)
+    can = [f for f in out["findings"] if f["rule"] == "advisory.canary_failed"]
+    assert can and can[0]["location"] == "config"
+
+
+def _run_cli(tmp_path: Path, args: list[str], command: list[str]):
+    """Run 'toolpin run' in a subprocess with stdin closed so a launched proxy exits on EOF."""
+    import subprocess
+    import sys
+
+    return subprocess.run(
+        [sys.executable, "-m", "toolpin", "run", "--no-lock", *args, "--", *command],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=tmp_path,
+    )
+
+
+def test_run_require_clean_advisories_blocks_match(tmp_path: Path):
+    import sys
+
+    bundle = _adv_bundle(tmp_path)
+    gate = ["--advisory-bundle", str(bundle), "--require-clean-advisories"]
+    res = _run_cli(tmp_path, gate, ["npx", "-y", f"{FAKE_MAL}@1.0.16"])
+    assert res.returncode == 2
+    assert "advisory.malicious_package" in res.stderr and "MAL-2026-0001" in res.stderr
+
+    # Unpinned spec cannot be ruled out, so it matches too.
+    res = _run_cli(tmp_path, gate, ["npx", "-y", FAKE_MAL])
+    assert res.returncode == 2
+
+    # pnpm dlx pinned match is also refused.
+    res = _run_cli(tmp_path, gate, ["pnpm", "dlx", "@evil/mcp-helper@1.0.0"])
+    assert res.returncode == 2
+    assert "MAL-2026-9999" in res.stderr
+
+    # Clean launches: a local command with no package, and a safe pinned version.
+    res = _run_cli(tmp_path, [*gate, "--verify-canary"], [sys.executable, "-c", "pass"])
+    assert res.returncode == 0, res.stderr
+    res = _run_cli(tmp_path, gate, ["npx", "-y", "@evil/mcp-helper@2.0.0"])
+    assert "advisory." not in res.stderr
+
+
+def test_run_advisory_match_without_require_only_warns(tmp_path: Path):
+    bundle = _adv_bundle(tmp_path)
+    res = _run_cli(
+        tmp_path, ["--advisory-bundle", str(bundle)], ["npx", "-y", f"{FAKE_MAL}@1.0.16"]
+    )
+    assert "[toolpin] WARNING" in res.stderr and "advisory.malicious_package" in res.stderr
+    assert "error: [high] advisory" not in res.stderr
+
+
+def test_run_require_clean_advisories_fails_closed(tmp_path: Path, monkeypatch):
+    import sys
+
+    clean_cmd = [sys.executable, "-c", "pass"]
+    res = _run_cli(tmp_path, ["--require-clean-advisories"], clean_cmd)
+    assert res.returncode == 2
+    assert "advisory.invalid_bundle" in res.stderr and "--advisory-bundle" in res.stderr
+
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]bad", encoding="utf-8")
+    res = _run_cli(
+        tmp_path, ["--advisory-bundle", str(bad), "--require-clean-advisories"], clean_cmd
+    )
+    assert res.returncode == 2
+    assert "advisory.invalid_bundle" in res.stderr
+
+    missing = tmp_path / "does-not-exist.json"
+    res = _run_cli(
+        tmp_path, ["--advisory-bundle", str(missing), "--require-clean-advisories"], clean_cmd
+    )
+    assert res.returncode == 2
+
+    empty = tmp_path / "empty.json"
+    empty.write_text(json.dumps({"schema": "toolpin-advisory-bundle/1", "advisories": []}))
+    res = _run_cli(
+        tmp_path, ["--advisory-bundle", str(empty), "--require-clean-advisories"], clean_cmd
+    )
+    assert res.returncode == 2
+    assert "contains no advisories" in res.stderr
+
+    # Canary failure: simulate a broken matcher in-process.
+    bundle = _adv_bundle(tmp_path)
+    monkeypatch.setattr(
+        advisory,
+        "verify_canary",
+        lambda extra=None: (
+            False,
+            [Finding("advisory.canary_failed", "high", "canary failed", location="lock")],
+        ),
+    )
+    rc = main(
+        [
+            "run",
+            "--no-lock",
+            "--advisory-bundle",
+            str(bundle),
+            "--require-clean-advisories",
+            "--",
+            *clean_cmd,
+        ]
+    )
+    assert rc == 2
