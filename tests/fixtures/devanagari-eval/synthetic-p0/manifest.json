@@ -1,0 +1,58 @@
+{
+  "bundle_id": "synthetic-p0",
+  "bundle_sha256": "046ca4d3f93ef539481b456c7e0e8e5155aeb6210d2327491a43d1d513994d44",
+  "bundle_version": "0.1.0",
+  "counts": {
+    "baselines": 52,
+    "by_class": {
+      "H01": 16,
+      "H03": 52,
+      "R01": 20,
+      "R02": 9,
+      "R03": 2,
+      "U01": 3,
+      "U04": 15,
+      "U05": 15,
+      "U11": 14,
+      "U12": 60,
+      "U13": 140,
+      "U16": 14
+    },
+    "by_lang": {
+      "en": 10,
+      "hi": 171,
+      "ne": 179
+    },
+    "by_priority": {
+      "P0": 360
+    },
+    "by_script": {
+      "Deva": 269,
+      "Latn": 61,
+      "mixed": 30
+    },
+    "variants": 308
+  },
+  "fixtures_bytes": 307709,
+  "fixtures_file": "fixtures.jsonl",
+  "generator": {
+    "name": "devanagari-eval",
+    "version": "0.1.0"
+  },
+  "inputs": {
+    "seeds_sha256": "f0244713462a71e9559c4323d645eda97e54d64ea1fe453750fadf7968b01572",
+    "test_matrix_sha256": "b36c8804fd0f68a1167ba84eb9de8ad06e2e565e642601af07e0d33083c943a9"
+  },
+  "license": "Apache-2.0",
+  "manifest_version": "1",
+  "priorities": [
+    "P0"
+  ],
+  "record_count": 360,
+  "record_schema": "spec/record.schema.json",
+  "sensitivity": "benign_synthetic_only",
+  "unicode": {
+    "confusables_version": "18.0.0",
+    "python_unicodedata_version": "15.0.0"
+  }
+}
