@@ -6,6 +6,9 @@ versioning.
 
 ## [Unreleased]
 
+### Added
+- **Regression suite for the devanagari-eval `synthetic-p0` benign fixture bundle** (`tests/test_devanagari_eval_fixtures.py`, `tests/fixtures/devanagari-eval/synthetic-p0/`): the 360-record Apache-2.0 bundle (all benign synthetic Nepali, Hindi and English controls) is vendored with its SHA-256 pinned (`046ca4d3…4d44`), so the tests run offline without access to the private devanagari-eval repository. They check the pin and manifest, that every record is a benign control, that the 52 `H03` clean baselines raise no findings, that all 140 `U13` invisible-character records are reported as `screen.zero_width`, and that the per-class counts stay as they are on `main` (170 `screen.zero_width` records in total: `U13` 140, plus `U04`/`U05` virama + ZWJ/ZWNJ 15 each).
+
 ### Fixed
 - **SSRF checks now unwrap NAT64 well-known, SIIT and IPv4-compatible IPv6 addresses** (`http_proxy.py`, Rust `toolpin-http`): `64:ff9b::/96`, `::ffff:0:0:0/96` and `::/96` are judged by the IPv4 address in their low 32 bits, so forms such as `64:ff9b::169.254.169.254`, `::ffff:0:127.0.0.1` and `::169.254.169.254` are blocked, while a public embedded IPv4 such as `64:ff9b::8.8.8.8` stays allowed. The opt-in `resolve_dns` check uses the same `validate_ip`. (#38)
 
