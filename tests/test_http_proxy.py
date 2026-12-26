@@ -751,3 +751,80 @@ def test_conformance_probe_cases_match_probe_checks():
     for c in cases:
         assert c["expect_rejected"] is True
         assert c["rule_if_accepted"] == by_check[c["check"]]
+
+
+# ------------------------------------------- Issue #38: embedded IPv4 in more IPv6 forms
+ISSUE38_BLOCKED = [
+    # NAT64 well-known prefix 64:ff9b::/96
+    "64:ff9b::169.254.169.254",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::127.0.0.1",
+    "64:ff9b::10.0.0.1",
+    "64:ff9b::192.168.1.1",
+    "64:ff9b::100.64.0.1",
+    # SIIT / IPv4-translated prefix ::ffff:0:0:0/96
+    "::ffff:0:169.254.169.254",
+    "::ffff:0:a9fe:a9fe",
+    "::ffff:0:127.0.0.1",
+    "::ffff:0:10.0.0.1",
+    "::ffff:0:192.168.0.1",
+    # Deprecated IPv4-compatible prefix ::/96
+    "::127.0.0.1",
+    "::169.254.169.254",
+    "::10.0.0.1",
+    "::192.168.1.1",
+    "::172.16.0.1",
+]
+ISSUE38_ALLOWED = [
+    "64:ff9b::8.8.8.8",  # NAT64 well-known with public embedded IPv4
+    "64:ff9b::808:808",
+    "::ffff:0:8.8.8.8",  # SIIT with public embedded IPv4
+    "::ffff:0:808:808",
+    "::8.8.8.8",  # IPv4-compatible with public embedded IPv4
+    "::808:808",
+]
+
+
+def test_issue38_embedded_ipv4_prefixes_follow_embedded_ipv4():
+    for ip in ISSUE38_BLOCKED:
+        assert validate_ip(ip) is not None, ip
+    for ip in ISSUE38_ALLOWED:
+        assert validate_ip(ip) is None, (ip, validate_ip(ip))
+    # :: (unspecified) and ::1 (loopback) sit inside ::/96 and stay blocked.
+    assert validate_ip("::") is not None
+    assert validate_ip("::1") is not None
+    # Existing embeddings keep their behaviour.
+    for ip in (
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+        "2002:a9fe:a9fe::1",
+        "2002:0808:0808::1",  # all of 6to4 stays blocked
+        "2001:0000:4136:e378:8000:63bf:f5ff:fffe",  # Teredo, private client
+        "64:ff9b:1::a9fe:a9fe",  # NAT64 local-use stays blocked as a whole
+        "64:ff9b:1::808:808",
+    ):
+        assert validate_ip(ip) is not None, ip
+    assert validate_ip("::ffff:8.8.8.8") is None
+    # Zone index does not hide the embedded address.
+    assert validate_ip("64:ff9b::169.254.169.254%eth0") is not None
+    # allow_private keeps its existing meaning: only multicast/unspecified are refused.
+    assert validate_ip("64:ff9b::127.0.0.1", allow_private=True) is None
+
+
+def test_issue38_block_reasons_name_the_embedding():
+    assert "NAT64 well-known" in validate_ip("64:ff9b::169.254.169.254")
+    assert "IPv4-translated" in validate_ip("::ffff:0:127.0.0.1")
+    assert "IPv4-compatible" in validate_ip("::10.0.0.1")
+
+
+def test_issue38_upstream_url_literals_are_blocked():
+    for host in (
+        "64:ff9b::169.254.169.254",
+        "::ffff:0:169.254.169.254",
+        "::169.254.169.254",
+        "::127.0.0.1",
+    ):
+        parsed, err = validate_upstream_url(f"http://[{host}]/mcp")
+        assert parsed is None and err is not None and "blocked" in err, (host, err)
+    parsed, err = validate_upstream_url("http://[64:ff9b::8.8.8.8]/mcp")
+    assert err is None and parsed is not None
