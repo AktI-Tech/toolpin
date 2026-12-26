@@ -53,6 +53,51 @@ def _high_entropy(value: str) -> bool:
     return len(value) >= 8 and shannon_entropy(value) >= 3.0 and not value.startswith("[REDACTED")
 
 
+# Login names that commonly appear as the only userinfo component of a URL
+# (ssh://git@github.com/..., https://anonymous@host/...). They are not credentials.
+_COMMON_URL_USERNAMES = frozenset(
+    {
+        "git",
+        "anonymous",
+        "nobody",
+        "root",
+        "user",
+        "admin",
+        "guest",
+        "ftp",
+        "ubuntu",
+        "deploy",
+        "www",
+        "oauth2",
+        "x-access-token",
+    }
+)
+
+
+def _username_only_credential(value: str) -> bool:
+    """A URL userinfo with no ":password" is a credential only when it looks like a token.
+
+    Tokens placed in the username segment (GHSA-wmqp-mjqx-wrvr) are long and mix letters
+    with digits. Common login names, short names and plain words are left alone.
+    """
+    if value.lower() in _COMMON_URL_USERNAMES or value.startswith("[REDACTED"):
+        return False
+    if len(value) < 12 or shannon_entropy(value) < 3.0:
+        return False
+    return any(c.isalpha() for c in value) and any(c.isdigit() for c in value)
+
+
+def _bare_fragment_credential(value: str) -> bool:
+    """A bare URL fragment ("#VALUE", no "name=") is a credential only when it looks like a token.
+
+    Page anchors are words, often joined by "-" or "." ("#getting-started", "#section.2");
+    those characters are not part of the match, so anchors are not redacted.
+    """
+    if value.startswith("[REDACTED") or shannon_entropy(value) < 3.0:
+        return False
+    return any(c.isalpha() for c in value) and any(c.isdigit() for c in value)
+
+
 # Token formats with a distinctive prefix are matched without word-boundary anchors, so a
 # secret glued to other characters ("x_AKIA...", "AKIA...Y") is still redacted.
 SECRET_PATTERNS: list[Pattern] = [
@@ -94,6 +139,34 @@ SECRET_PATTERNS: list[Pattern] = [
         "secret",
         re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s@/]{3,})@"),
         group=1,
+    ),
+    # Username-only userinfo ("https://TOKEN@host/repo.git"), no ":password".
+    Pattern(
+        "url_username_token",
+        "secret",
+        re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://([^\s:/@]+)@"),
+        group=1,
+        check=_username_only_credential,
+    ),
+    # Credential query or fragment parameters whose name ends in "token" with an underscore
+    # prefix ("?private_token=", "&access_token=", "#refresh_token="). generic_secret anchors
+    # "token" with \b, and "_" is a word character, so it misses these names.
+    Pattern(
+        "url_token_param",
+        "secret",
+        re.compile(r"(?i)[?&#](?:[a-z0-9]+[_-])*token=[\"']?([^&#\\s\"'<>]{8,})"),
+        group=1,
+        check=_high_entropy,
+    ),
+    # Bare fragment credentials ("https://host/repo.git#TOKEN"), as leaked by git stderr.
+    Pattern(
+        "url_fragment_token",
+        "secret",
+        re.compile(
+            r"(?i)\b[a-z][a-z0-9+.-]*://[^\\s\"'<>#]*#([A-Za-z0-9_]{12,})(?![A-Za-z0-9_=.%-])"
+        ),
+        group=1,
+        check=_bare_fragment_credential,
     ),
     Pattern(
         "generic_secret",
