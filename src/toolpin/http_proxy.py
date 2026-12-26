@@ -169,6 +169,15 @@ _GLOBAL_V6_EXCEPTIONS = (
     ipaddress.ip_network("2001:30::/28"),
 )
 
+# IPv6 prefixes whose low 32 bits are an embedded IPv4 address (issue #38).
+# ::/96 also contains :: (unspecified) and ::1 (loopback); those stay blocked
+# because the embedded IPv4 (0.0.0.0 and 0.0.0.1) is in 0.0.0.0/8.
+_EMBEDDED_V4_V6_PREFIXES = (
+    (ipaddress.ip_network("64:ff9b::/96"), "NAT64 well-known IPv6"),  # RFC 6052
+    (ipaddress.ip_network("::ffff:0:0:0/96"), "IPv4-translated IPv6"),  # SIIT, RFC 2765
+    (ipaddress.ip_network("::/96"), "IPv4-compatible IPv6"),  # deprecated, RFC 4291
+)
+
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
@@ -664,6 +673,15 @@ def _ip_block_reason(
                 r = _ip_block_reason(sub)
                 if r:
                     return f"Teredo IPv6 ({r})"
+        # Issue #38: prefixes that carry an IPv4 address in the low 32 bits. Judge them
+        # by that embedded IPv4 address, as IPv4-mapped addresses already are. A public
+        # embedded IPv4 stays allowed (the whole 6to4 2002::/16 range is still blocked).
+        for net, label in _EMBEDDED_V4_V6_PREFIXES:
+            if ip in net:
+                r = _ip_block_reason(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+                if r:
+                    return f"{label} ({r})"
+                break
         for net in _BLOCKED_NETS_V6:
             if ip in net:
                 return f"non-public IPv6 address in {net}"

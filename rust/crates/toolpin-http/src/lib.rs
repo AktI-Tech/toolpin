@@ -801,6 +801,30 @@ fn v6_block_reason(ip: Ipv6Addr) -> Option<String> {
             return Some(format!("6to4 IPv6 ({r})"));
         }
     }
+    // Issue #38: prefixes that carry an IPv4 address in the low 32 bits (segments 6..7).
+    // Judged by that embedded IPv4 address, matching Python. ::/96 also contains ::
+    // (unspecified) and ::1 (loopback), which stay blocked because the embedded IPv4
+    // is in 0.0.0.0/8.
+    let low32 = Ipv4Addr::new(
+        (seg[6] >> 8) as u8,
+        seg[6] as u8,
+        (seg[7] >> 8) as u8,
+        seg[7] as u8,
+    );
+    let embedded_label = if seg[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+        Some("NAT64 well-known IPv6") // 64:ff9b::/96 (RFC 6052)
+    } else if seg[..6] == [0, 0, 0, 0, 0xffff, 0] {
+        Some("IPv4-translated IPv6") // SIIT ::ffff:0:0:0/96 (RFC 2765)
+    } else if seg[..6] == [0, 0, 0, 0, 0, 0] {
+        Some("IPv4-compatible IPv6") // deprecated ::/96 (RFC 4291)
+    } else {
+        None
+    };
+    if let Some(label) = embedded_label {
+        if let Some(r) = v4_block_reason(low32) {
+            return Some(format!("{label} ({r})"));
+        }
+    }
     // teredo: 2001:0000::/32; server = segments 2..3, client = ~(segments 6..7)
     if seg[0] == 0x2001 && seg[1] == 0 {
         let srv = Ipv4Addr::new(
@@ -1037,6 +1061,68 @@ mod tests {
             .contains("2001::/23"));
         assert!(validate_ip("2001:20::1", false).is_none());
         assert!(validate_ip("2001:30::1", false).is_none());
+        // Well-known NAT64 with a public embedded IPv4 stays allowed (issue #38
+        // judges the embedded IPv4 rather than blocking the whole prefix).
         assert!(validate_ip("64:ff9b::808:808", false).is_none());
+    }
+
+    #[test]
+    fn embedded_ipv4_in_nat64_well_known_siit_and_ipv4_compatible() {
+        for ip in [
+            // NAT64 well-known 64:ff9b::/96
+            "64:ff9b::169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b::192.168.1.1",
+            "64:ff9b::100.64.0.1",
+            // SIIT / IPv4-translated ::ffff:0:0:0/96
+            "::ffff:0:169.254.169.254",
+            "::ffff:0:a9fe:a9fe",
+            "::ffff:0:127.0.0.1",
+            "::ffff:0:10.0.0.1",
+            "::ffff:0:192.168.0.1",
+            // Deprecated IPv4-compatible ::/96
+            "::127.0.0.1",
+            "::169.254.169.254",
+            "::10.0.0.1",
+            "::192.168.1.1",
+            "::172.16.0.1",
+            // :: and ::1 are inside ::/96 and stay blocked.
+            "::",
+            "::1",
+            // Existing embeddings.
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "2002:a9fe:a9fe::1",
+            "2002:0808:0808::1",
+            "2001:0000:4136:e378:8000:63bf:f5ff:fffe",
+            "64:ff9b:1::a9fe:a9fe",
+            "64:ff9b:1::808:808",
+        ] {
+            assert!(validate_ip(ip, false).is_some(), "{ip} should be blocked");
+        }
+        for ip in [
+            "64:ff9b::8.8.8.8",
+            "64:ff9b::808:808",
+            "::ffff:0:8.8.8.8",
+            "::ffff:0:808:808",
+            "::8.8.8.8",
+            "::808:808",
+            "::ffff:8.8.8.8",
+        ] {
+            assert!(validate_ip(ip, false).is_none(), "{ip} should be allowed");
+        }
+        assert!(validate_ip("64:ff9b::169.254.169.254", false)
+            .unwrap()
+            .contains("NAT64 well-known"));
+        assert!(validate_ip("::ffff:0:127.0.0.1", false)
+            .unwrap()
+            .contains("IPv4-translated"));
+        assert!(validate_ip("::10.0.0.1", false)
+            .unwrap()
+            .contains("IPv4-compatible"));
+        assert!(validate_ip("64:ff9b::169.254.169.254%eth0", false).is_some());
+        assert!(validate_ip("64:ff9b::127.0.0.1", true).is_none());
     }
 }

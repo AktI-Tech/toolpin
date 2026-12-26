@@ -7,6 +7,7 @@ versioning.
 ## [Unreleased]
 
 ### Fixed
+- **SSRF checks now unwrap NAT64 well-known, SIIT and IPv4-compatible IPv6 addresses** (`http_proxy.py`, Rust `toolpin-http`): `64:ff9b::/96`, `::ffff:0:0:0/96` and `::/96` are judged by the IPv4 address in their low 32 bits, so forms such as `64:ff9b::169.254.169.254`, `::ffff:0:127.0.0.1` and `::169.254.169.254` are blocked, while a public embedded IPv4 such as `64:ff9b::8.8.8.8` stays allowed. The opt-in `resolve_dns` check uses the same `validate_ip`. (#38)
 - **Invisible-character screening now catches the combining grapheme joiner** (`screen.py`): `U+034F` is reported as `screen.zero_width` and removed by `strip_invisible`, like the other default-ignorable characters. `U+FEFF` (BOM) and `U+00AD` (soft hyphen) were already covered; regression tests now cover all three embedded in ASCII, Nepali and Hindi text, and check that clean Devanagari text is not flagged.
 
 ## [0.5.1] - 2026-12-24
