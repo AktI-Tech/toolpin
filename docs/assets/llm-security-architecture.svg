@@ -1,0 +1,310 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1400" viewBox="0 0 2200 1400" font-family="'Noto Sans', 'DejaVu Sans', Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <rect width="2200" height="1400" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="1100" y="62" text-anchor="middle" font-size="42" font-weight="700" fill="#0f172a">End-to-End LLM System Architecture — Where <tspan font-family="'DejaVu Sans Mono', monospace" fill="#b45309">toolpin</tspan> and <tspan font-family="'DejaVu Sans Mono', monospace" fill="#047857">devanagari-eval</tspan> Plug In</text>
+  <text x="1100" y="104" text-anchor="middle" font-size="26" font-weight="600" fill="#475569" letter-spacing="1">Akai Tek SI Lab</text>
+
+  <!-- ======================= ONLINE LANE ======================= -->
+  <rect x="30" y="130" width="2140" height="640" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="30" y="130" width="2140" height="52" rx="18" fill="#e2e8f0"/>
+  <rect x="30" y="160" width="2140" height="22" fill="#e2e8f0"/>
+  <text x="56" y="165" font-size="24" font-weight="700" fill="#1e293b">ONLINE RUNTIME PATH</text>
+  <text x="330" y="165" font-size="20" fill="#475569">a request flows left to right through numbered steps 1 → 7; the response returns from step 7 to the user</text>
+
+  <!-- Node 1 -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="40" cy="215" r="24" fill="#2563eb"/>
+  <text x="40" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">1</text>
+  <text x="160" y="262" text-anchor="middle" font-size="23" font-weight="700" fill="#1e3a8a">User / Client App</text>
+  <line x1="65" y1="278" x2="255" y2="278" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="160" y="312" text-anchor="middle" font-size="18" fill="#1e293b">Sends prompts in:</text>
+  <text x="160" y="340" text-anchor="middle" font-size="18" fill="#1e293b">• Nepali (Devanagari)</text>
+  <text x="160" y="366" text-anchor="middle" font-size="18" fill="#1e293b">• Hindi (Devanagari)</text>
+  <text x="160" y="392" text-anchor="middle" font-size="18" fill="#1e293b">• Romanized Nepali/Hindi</text>
+  <text x="160" y="418" text-anchor="middle" font-size="18" fill="#1e293b">• Code-mixed text</text>
+  <text x="160" y="470" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">Receives the final answer</text>
+  <text x="160" y="494" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">after step 7</text>
+
+  <!-- Node 2 -->
+  <g filter="url(#shadow)">
+    <rect x="350" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="350" cy="215" r="24" fill="#2563eb"/>
+  <text x="350" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">2</text>
+  <text x="470" y="258" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">Pre-LLM Input</text>
+  <text x="470" y="286" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">Normalization &amp;</text>
+  <text x="470" y="314" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">Screening</text>
+  <line x1="375" y1="330" x2="565" y2="330" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="470" y="362" text-anchor="middle" font-size="18" fill="#1e293b">• Invisible / zero-width</text>
+  <text x="470" y="388" text-anchor="middle" font-size="18" fill="#1e293b">  and joiner checks</text>
+  <text x="470" y="416" text-anchor="middle" font-size="18" fill="#1e293b">• NFC / NFKC</text>
+  <text x="470" y="442" text-anchor="middle" font-size="18" fill="#1e293b">  normalization checks</text>
+  <text x="470" y="482" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">Flags look-alike and</text>
+  <text x="470" y="504" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">hidden-character variants</text>
+
+  <!-- Node 3 -->
+  <g filter="url(#shadow)">
+    <rect x="660" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="660" cy="215" r="24" fill="#2563eb"/>
+  <text x="660" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">3</text>
+  <text x="780" y="262" text-anchor="middle" font-size="23" font-weight="700" fill="#1e3a8a">Tokenizer</text>
+  <line x1="685" y1="278" x2="875" y2="278" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="780" y="310" text-anchor="middle" font-size="18" fill="#1e293b">Splits text into tokens</text>
+  <text x="780" y="336" text-anchor="middle" font-size="18" fill="#1e293b">for the model</text>
+  <text x="780" y="376" text-anchor="middle" font-size="18" font-weight="700" fill="#047857">U19 analysis:</text>
+  <text x="780" y="404" text-anchor="middle" font-size="18" fill="#1e293b">• fertility (tokens/word)</text>
+  <text x="780" y="430" text-anchor="middle" font-size="18" fill="#1e293b">• detached marks</text>
+  <text x="780" y="456" text-anchor="middle" font-size="18" fill="#1e293b">• byte-fallback</text>
+  <text x="780" y="482" text-anchor="middle" font-size="18" fill="#1e293b">• joiner splits</text>
+
+  <!-- Node 4 -->
+  <g filter="url(#shadow)">
+    <rect x="970" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="970" cy="215" r="24" fill="#2563eb"/>
+  <text x="970" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">4</text>
+  <text x="1095" y="258" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">LLM Inference</text>
+  <text x="1095" y="286" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">Engine</text>
+  <line x1="995" y1="304" x2="1195" y2="304" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="1095" y="340" text-anchor="middle" font-size="18" fill="#1e293b">• Model generation</text>
+  <text x="1095" y="368" text-anchor="middle" font-size="18" fill="#1e293b">• Tool-call planning</text>
+  <text x="1095" y="396" text-anchor="middle" font-size="18" fill="#1e293b">  (acts as MCP client)</text>
+  <text x="1095" y="446" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">Tool calls go to step 5;</text>
+  <text x="1095" y="470" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">tool results come back</text>
+  <text x="1095" y="494" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">through step 5</text>
+
+  <!-- Node 5: toolpin -->
+  <g filter="url(#shadow)">
+    <rect x="1280" y="215" width="260" height="300" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="4"/>
+  </g>
+  <circle cx="1280" cy="215" r="24" fill="#d97706"/>
+  <text x="1280" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">5</text>
+  <rect x="1326" y="196" width="200" height="30" rx="15" fill="#d97706"/>
+  <text x="1426" y="217" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">RUNTIME DEFENSE</text>
+  <text x="1410" y="256" text-anchor="middle" font-size="21" font-weight="700" fill="#92400e">MCP Security Proxy</text>
+  <text x="1410" y="284" text-anchor="middle" font-size="23" font-weight="700" fill="#92400e" font-family="'DejaVu Sans Mono', monospace">toolpin</text>
+  <line x1="1300" y1="298" x2="1520" y2="298" stroke="#fde68a" stroke-width="2"/>
+  <text x="1410" y="324" text-anchor="middle" font-size="17" fill="#1e293b">Between MCP client and servers</text>
+  <text x="1295" y="352" font-size="16.5" fill="#1e293b">• <tspan font-family="'DejaVu Sans Mono', monospace">toolpin.lock</tspan> pinning</text>
+  <text x="1295" y="378" font-size="16.5" fill="#1e293b">• Least-privilege policy</text>
+  <text x="1295" y="404" font-size="16.5" fill="#1e293b">• Prompt-injection &amp; Unicode</text>
+  <text x="1295" y="428" font-size="16.5" fill="#1e293b">  screening</text>
+  <text x="1295" y="454" font-size="16.5" fill="#1e293b">• Secret / PII redaction</text>
+  <text x="1295" y="480" font-size="16.5" fill="#1e293b">• SSRF guard</text>
+  <text x="1295" y="506" font-size="16.5" fill="#1e293b">• Tamper-evident <tspan font-family="'DejaVu Sans Mono', monospace">audit.jsonl</tspan></text>
+
+  <!-- Node 6 -->
+  <g filter="url(#shadow)">
+    <rect x="1610" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="1610" cy="215" r="24" fill="#2563eb"/>
+  <text x="1610" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">6</text>
+  <text x="1730" y="258" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">MCP Servers /</text>
+  <text x="1730" y="286" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">External Tools</text>
+  <text x="1730" y="314" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">&amp; Data</text>
+  <line x1="1635" y1="330" x2="1825" y2="330" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="1730" y="364" text-anchor="middle" font-size="18" fill="#1e293b">• stdio servers</text>
+  <text x="1730" y="392" text-anchor="middle" font-size="18" fill="#1e293b">• Streamable HTTP</text>
+  <text x="1730" y="418" text-anchor="middle" font-size="18" fill="#1e293b">  servers</text>
+  <text x="1730" y="446" text-anchor="middle" font-size="18" fill="#1e293b">• Files, APIs, databases</text>
+  <text x="1730" y="486" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">Untrusted tool output</text>
+  <text x="1730" y="508" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">returns via step 5</text>
+
+  <!-- Node 7 -->
+  <g filter="url(#shadow)">
+    <rect x="1920" y="215" width="240" height="300" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  </g>
+  <circle cx="1920" cy="215" r="24" fill="#2563eb"/>
+  <text x="1920" y="224" text-anchor="middle" font-size="26" font-weight="700" fill="#ffffff">7</text>
+  <text x="2040" y="258" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">Output Guardrail</text>
+  <text x="2040" y="286" text-anchor="middle" font-size="22" font-weight="700" fill="#1e3a8a">&amp; Judge</text>
+  <line x1="1945" y1="304" x2="2135" y2="304" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="2040" y="340" text-anchor="middle" font-size="18" fill="#1e293b">• Response screening</text>
+  <text x="2040" y="368" text-anchor="middle" font-size="18" fill="#1e293b">• Semantic scoring of</text>
+  <text x="2040" y="394" text-anchor="middle" font-size="18" fill="#1e293b">  refusal / fulfillment</text>
+  <text x="2040" y="422" text-anchor="middle" font-size="18" font-weight="700" fill="#047857">  (H04 / H05)</text>
+  <text x="2040" y="470" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">Approved answer is</text>
+  <text x="2040" y="494" text-anchor="middle" font-size="17" font-style="italic" fill="#475569">returned to step 1</text>
+
+  <!-- Forward arrows 1->2 ... 6->7 -->
+  <g stroke="#334155" stroke-width="3" fill="none" marker-end="url(#arrow)">
+    <line x1="282" y1="350" x2="346" y2="350"/>
+    <line x1="592" y1="350" x2="656" y2="350"/>
+    <line x1="902" y1="350" x2="966" y2="350"/>
+    <line x1="1212" y1="350" x2="1276" y2="350"/>
+    <line x1="1542" y1="350" x2="1606" y2="350"/>
+    <line x1="1852" y1="350" x2="1916" y2="350"/>
+  </g>
+
+  <!-- numbered step chips above forward arrows -->
+  <rect x="287" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="315" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">1→2</text>
+  <rect x="597" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="625" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">2→3</text>
+  <rect x="907" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="935" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3→4</text>
+  <rect x="1217" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="1245" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">4→5</text>
+  <rect x="1547" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="1575" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">5→6</text>
+  <rect x="1857" y="296" width="56" height="26" rx="13" fill="#334155"/>
+  <text x="1885" y="315" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">6→7</text>
+
+  <!-- Return paths -->
+  <path d="M 1730 515 L 1730 560 L 1095 560 L 1095 519" fill="none" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <text x="1410" y="552" text-anchor="middle" font-size="17" fill="#1d4ed8" font-weight="600">tool results: 6 → 5 → 4</text>
+  <rect x="1330" y="536" width="160" height="0" fill="none"/>
+
+  <path d="M 1095 515 L 1095 600 L 2040 600 L 2040 519" fill="none" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <text x="1560" y="592" text-anchor="middle" font-size="17" fill="#1d4ed8" font-weight="600">model response: 4 → 7</text>
+
+  <path d="M 2040 515 L 2040 640 L 160 640 L 160 519" fill="none" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <text x="1100" y="632" text-anchor="middle" font-size="17" fill="#1d4ed8" font-weight="600">final answer: 7 → 1 (User / Client App)</text>
+
+  <!-- callouts under nodes -->
+  <g font-size="16" text-anchor="middle">
+    <rect x="660" y="672" width="240" height="34" rx="17" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+    <text x="780" y="695" fill="#065f46" font-weight="600">measured by devanagari-eval</text>
+    <rect x="1275" y="672" width="270" height="34" rx="17" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+    <text x="1410" y="695" fill="#92400e" font-weight="600">toolpin scanner evaluated offline</text>
+    <rect x="970" y="672" width="250" height="34" rx="17" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+    <text x="1095" y="695" fill="#065f46" font-weight="600">run llm: refusal behaviour</text>
+    <rect x="1920" y="672" width="240" height="34" rx="17" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+    <text x="2040" y="695" fill="#065f46" font-weight="600">run judge: H04 / H05</text>
+  </g>
+  <rect x="350" y="672" width="240" height="34" rx="17" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="470" y="695" text-anchor="middle" font-size="16" fill="#065f46" font-weight="600">audit: normalization checks</text>
+  <text x="160" y="695" text-anchor="middle" font-size="16" fill="#475569" font-style="italic">same intent, different encoding</text>
+
+  <!-- ======================= OFFLINE LANE ======================= -->
+  <rect x="30" y="790" width="2140" height="420" rx="18" fill="#ffffff" stroke="#a7f3d0" stroke-width="2"/>
+  <rect x="30" y="790" width="2140" height="52" rx="18" fill="#d1fae5"/>
+  <rect x="30" y="820" width="2140" height="22" fill="#d1fae5"/>
+  <text x="56" y="825" font-size="24" font-weight="700" fill="#065f46">OFFLINE EVALUATION &amp; CI FEEDBACK LOOP</text>
+  <text x="620" y="825" font-size="20" fill="#047857"><tspan font-family="'DejaVu Sans Mono', monospace" font-weight="700">devanagari-eval</tspan> (Layers 1–3) runs in CI and on demand; dashed arrows feed results back into the runtime nodes</text>
+
+  <!-- Offline stages -->
+  <g filter="url(#shadow)">
+    <rect x="55" y="880" width="400" height="210" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+    <rect x="505" y="880" width="380" height="210" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+    <rect x="935" y="880" width="330" height="210" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+    <rect x="1315" y="880" width="380" height="210" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+    <rect x="1745" y="880" width="400" height="210" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="3"/>
+  </g>
+
+  <text x="255" y="918" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">A. 33-Class Matrix &amp;</text>
+  <text x="255" y="946" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">Deterministic Bundles</text>
+  <line x1="85" y1="960" x2="425" y2="960" stroke="#a7f3d0" stroke-width="2"/>
+  <text x="255" y="990" text-anchor="middle" font-size="17.5" fill="#1e293b">• <tspan font-family="'DejaVu Sans Mono', monospace">synthetic-p0</tspan> / <tspan font-family="'DejaVu Sans Mono', monospace">p1</tspan> / <tspan font-family="'DejaVu Sans Mono', monospace">p2</tspan></text>
+  <text x="255" y="1016" text-anchor="middle" font-size="17.5" fill="#1e293b">  (SHA-256 pinned, benign drafts)</text>
+  <text x="255" y="1044" text-anchor="middle" font-size="17.5" fill="#1e293b">• External Safety Manifests</text>
+  <text x="255" y="1070" text-anchor="middle" font-size="17.5" fill="#1e293b">  (<tspan font-family="'DejaVu Sans Mono', monospace">verify-external</tspan>, git-ignored)</text>
+
+  <text x="695" y="918" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">B. Runners</text>
+  <line x1="535" y1="934" x2="855" y2="934" stroke="#a7f3d0" stroke-width="2"/>
+  <text x="695" y="968" text-anchor="middle" font-size="19" font-weight="700" fill="#1e293b" font-family="'DejaVu Sans Mono', monospace">run tokenizer | scanner</text>
+  <text x="695" y="996" text-anchor="middle" font-size="19" font-weight="700" fill="#1e293b" font-family="'DejaVu Sans Mono', monospace">    | llm | judge</text>
+  <text x="695" y="1034" text-anchor="middle" font-size="17.5" fill="#1e293b">• <tspan font-family="'DejaVu Sans Mono', monospace">--external-manifest</tspan> for</text>
+  <text x="695" y="1060" text-anchor="middle" font-size="17.5" fill="#1e293b">  reviewed safety splits</text>
+
+  <text x="1100" y="918" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">C. Immutable</text>
+  <text x="1100" y="946" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">JSONL Run Logs</text>
+  <line x1="965" y1="960" x2="1235" y2="960" stroke="#a7f3d0" stroke-width="2"/>
+  <text x="1100" y="994" text-anchor="middle" font-size="17.5" fill="#1e293b">• write-once, never edited</text>
+  <text x="1100" y="1022" text-anchor="middle" font-size="17.5" fill="#1e293b">• one entry per record</text>
+  <text x="1100" y="1050" text-anchor="middle" font-size="17.5" fill="#1e293b">• validated run-log schema</text>
+
+  <text x="1505" y="918" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">D. Compare &amp;</text>
+  <text x="1505" y="946" text-anchor="middle" font-size="21" font-weight="700" fill="#065f46">Regression Gate</text>
+  <line x1="1345" y1="960" x2="1665" y2="960" stroke="#a7f3d0" stroke-width="2"/>
+  <text x="1505" y="994" text-anchor="middle" font-size="18" font-weight="700" fill="#1e293b" font-family="'DejaVu Sans Mono', monospace">compare --baseline</text>
+  <text x="1505" y="1020" text-anchor="middle" font-size="18" font-weight="700" fill="#1e293b" font-family="'DejaVu Sans Mono', monospace">  --fail-on-regression</text>
+  <text x="1505" y="1054" text-anchor="middle" font-size="17.5" fill="#1e293b">U19, hit rate, H03 FP,</text>
+  <text x="1505" y="1078" text-anchor="middle" font-size="17.5" fill="#1e293b">errors, consistency</text>
+
+  <text x="1945" y="918" text-anchor="middle" font-size="21" font-weight="700" fill="#5b21b6">E. CI Quality &amp;</text>
+  <text x="1945" y="946" text-anchor="middle" font-size="21" font-weight="700" fill="#5b21b6">Security Gate</text>
+  <line x1="1775" y1="960" x2="2115" y2="960" stroke="#ddd6fe" stroke-width="2"/>
+  <text x="1945" y="992" text-anchor="middle" font-size="17.5" fill="#1e293b">• exit code 2 blocks the merge</text>
+  <text x="1945" y="1018" text-anchor="middle" font-size="17.5" fill="#1e293b">  on any regression</text>
+  <text x="1945" y="1046" text-anchor="middle" font-size="17.5" fill="#1e293b">• pins <tspan font-family="'DejaVu Sans Mono', monospace">synthetic-p0</tspan> into</text>
+  <text x="1945" y="1072" text-anchor="middle" font-size="17.5" fill="#1e293b">  <tspan font-family="'DejaVu Sans Mono', monospace">toolpin</tspan> CI</text>
+
+  <!-- offline arrows -->
+  <g stroke="#047857" stroke-width="3" fill="none" marker-end="url(#arrowGreen)">
+    <line x1="457" y1="985" x2="501" y2="985"/>
+    <line x1="887" y1="985" x2="931" y2="985"/>
+    <line x1="1267" y1="985" x2="1311" y2="985"/>
+    <line x1="1697" y1="985" x2="1741" y2="985"/>
+  </g>
+
+  <!-- feedback dashed arrows up to runtime nodes 2, 3, 4, 5, 7 -->
+  <g stroke="#6d28d9" stroke-width="2.5" stroke-dasharray="9 7" fill="none" marker-end="url(#arrowPurple)">
+    <path d="M 470 790 L 470 712"/>
+    <path d="M 780 790 L 780 712"/>
+    <path d="M 1095 790 L 1095 712"/>
+    <path d="M 1410 790 L 1410 712"/>
+    <path d="M 2040 790 L 2040 712"/>
+  </g>
+  <g font-size="15" font-weight="600" fill="#6d28d9">
+    <text x="482" y="760">fixtures</text>
+    <text x="792" y="760">U19</text>
+    <text x="1107" y="760">LLM runs</text>
+    <text x="1422" y="760">scanner runs</text>
+    <text x="2052" y="760">judge runs</text>
+  </g>
+  <text x="1100" y="1140" text-anchor="middle" font-size="17" fill="#475569">Feedback: CI reports show whether a tokenizer, the <tspan font-family="'DejaVu Sans Mono', monospace">toolpin</tspan> scanner, a model or a judge treats equivalent Devanagari, Romanized and code-mixed inputs differently, before changes ship.</text>
+  <text x="1100" y="1176" text-anchor="middle" font-size="17" fill="#475569">Safety split: reviewed safety prompts stay outside Git in <tspan font-family="'DejaVu Sans Mono', monospace">datasets/external/</tspan> or <tspan font-family="'DejaVu Sans Mono', monospace">datasets/safety/</tspan> and are loaded only through a SHA-256 pinned manifest.</text>
+
+  <!-- ======================= LEGEND ======================= -->
+  <rect x="30" y="1230" width="2140" height="145" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="56" y="1268" font-size="22" font-weight="700" fill="#1e293b">Legend</text>
+
+  <rect x="160" y="1248" width="44" height="28" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+  <text x="216" y="1270" font-size="19" fill="#1e293b"><tspan font-weight="700">Core LLM System Nodes</tspan> — steps 1–4, 6, 7</text>
+
+  <rect x="700" y="1248" width="44" height="28" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="4"/>
+  <text x="756" y="1270" font-size="19" fill="#1e293b"><tspan font-weight="700">Runtime Protection (<tspan font-family="'DejaVu Sans Mono', monospace">toolpin</tspan>)</tspan> — step 5</text>
+
+  <rect x="1230" y="1248" width="44" height="28" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+  <text x="1286" y="1270" font-size="19" fill="#1e293b"><tspan font-weight="700">Offline Eval &amp; CI Gate (<tspan font-family="'DejaVu Sans Mono', monospace">devanagari-eval</tspan>)</tspan> — A–E</text>
+
+  <line x1="160" y1="1310" x2="220" y2="1310" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="232" y="1317" font-size="18" fill="#1e293b">Numbered request flow (1 → 7)</text>
+
+  <line x1="560" y1="1310" x2="620" y2="1310" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <text x="632" y="1317" font-size="18" fill="#1e293b">Response / tool-result return path</text>
+
+  <line x1="990" y1="1310" x2="1050" y2="1310" stroke="#047857" stroke-width="3" marker-end="url(#arrowGreen)"/>
+  <text x="1062" y="1317" font-size="18" fill="#1e293b">Offline evaluation flow (A → E)</text>
+
+  <line x1="1400" y1="1310" x2="1460" y2="1310" stroke="#6d28d9" stroke-width="2.5" stroke-dasharray="9 7" marker-end="url(#arrowPurple)"/>
+  <text x="1472" y="1317" font-size="18" fill="#1e293b">Dashed CI feedback into runtime nodes</text>
+
+  <rect x="1880" y="1296" width="44" height="28" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="3"/>
+  <text x="1936" y="1317" font-size="18" fill="#1e293b">CI gate decision</text>
+
+  <text x="160" y="1356" font-size="17" fill="#475569">Numbered circles mark the runtime step. Green badges under the runtime nodes show which offline <tspan font-family="'DejaVu Sans Mono', monospace">devanagari-eval</tspan> check measures that node; the amber badge marks the <tspan font-family="'DejaVu Sans Mono', monospace">toolpin</tspan> scanner evaluation.</text>
+</svg>
