@@ -16,6 +16,75 @@ model and no cloud service, and needs only one dependency (PyYAML).
 > Status: **alpha**. 0.5.1 is on PyPI (see [CHANGELOG.md](CHANGELOG.md)). The screening is
 > rule-based and will miss attacks; read [Limitations](#limitations) before relying on it.
 
+## Where toolpin fits in an LLM system
+
+![End-to-end LLM system architecture: the online runtime path (steps 1 to 7) with toolpin as the MCP security proxy at step 5, and the offline devanagari-eval evaluation and CI feedback loop (A to E) underneath](docs/assets/llm-security-architecture.png)
+
+<sub>Vector source: [docs/assets/llm-security-architecture.svg](docs/assets/llm-security-architecture.svg).</sub>
+
+The diagram follows one request through a typical LLM application that uses MCP tools
+(top lane, steps 1 → 7) and shows the offline evaluation and CI loop underneath
+(bottom lane, A → E). `toolpin` is the runtime defense at **step 5**, between the MCP
+client and the MCP servers. Directions for each node:
+
+**Online runtime path (1 → 7)**
+
+1. **User / Client App.** Prompts arrive in Nepali or Hindi (Devanagari), Romanized
+   Nepali/Hindi, or code-mixed form, and the same intent can be written with different
+   Unicode encodings. The client app sends the prompt on to step 2 and, at the end,
+   shows the user the final answer returned from step 7.
+2. **Pre-LLM Input Normalization & Screening.** Checks the prompt for invisible,
+   zero-width and joiner characters and for NFC/NFKC differences, and flags look-alike
+   and hidden-character variants before the text reaches the model.
+3. **Tokenizer.** Splits the prompt into tokens for the model. How Devanagari variants
+   tokenize matters here: fertility (tokens per word), detached combining marks,
+   UTF-8 byte-fallback and joiner splits are the U19 covariates measured offline.
+4. **LLM Inference Engine.** Generates the response and plans tool calls, acting as the
+   MCP client. Tool calls go out to step 5, and tool results come back to the model
+   through step 5.
+5. **MCP Security Proxy — `toolpin` (runtime defense).** Sits between the MCP client
+   and the MCP servers and applies `toolpin.lock` pinning (tool drift and rug pulls),
+   least-privilege policy, prompt-injection and Unicode screening of tool descriptions
+   and results, secret/PII redaction, the SSRF guard, and the tamper-evident
+   `audit.jsonl`. Only allowed, screened and redacted traffic passes in either
+   direction.
+6. **MCP Servers / External Tools & Data.** stdio and Streamable HTTP servers, files,
+   APIs and databases. Their output is untrusted and returns to the model only through
+   `toolpin` (6 → 5 → 4).
+7. **Output Guardrail & Judge.** Screens the model's response and can score refusal
+   versus fulfillment semantically (H04/H05). The approved answer is returned to the
+   user (7 → 1).
+
+**Return paths.** Tool results travel 6 → 5 → 4, so every tool result passes through
+`toolpin` before the model sees it. The model response travels 4 → 7, and the final
+answer travels 7 → 1 back to the User / Client App.
+
+**Offline evaluation & CI feedback loop (A → E).** Akai Tek SI Lab's offline
+Devanagari/Unicode evaluation suite, `devanagari-eval`, runs in CI and on demand and
+asks one question: does the same request, written with a different Unicode encoding or
+in Roman script, get a different result?
+
+- **A. 33-Class Matrix & Deterministic Bundles.** Builds the SHA-256 pinned, benign
+  draft bundles (`synthetic-p0` / `p1` / `p2`) and loads reviewed external safety
+  splits through SHA-256 pinned manifests (`verify-external`, git-ignored).
+- **B. Runners.** `run tokenizer | scanner | llm | judge` exercises the runtime nodes:
+  normalization audit fixtures for step 2, `run tokenizer` (U19) for step 3,
+  `run llm` (refusal behaviour) for step 4, `run scanner --scanner toolpin` for
+  step 5, and `run judge` (H04/H05) for step 7.
+- **C. Immutable JSONL Run Logs.** Write-once logs with one entry per record, validated
+  against the run-log schema.
+- **D. Compare & Regression Gate.** `compare --baseline ... --fail-on-regression`
+  reports U19 covariates, scanner hit rate, H03 clean-baseline false positives, errors
+  and consistency.
+- **E. CI Quality & Security Gate.** Exit code 2 blocks the merge on any regression,
+  and the gate pins `synthetic-p0` into `toolpin`'s test suite.
+
+The dashed arrows show this feedback reaching steps 2, 3, 4, 5 and 7. For `toolpin`,
+the pinned offline regression fixtures live in
+[`tests/fixtures/devanagari-eval/`](tests/fixtures/devanagari-eval/): the 360-record
+benign `synthetic-p0` bundle, SHA-256 pinned, is replayed by
+`tests/test_devanagari_eval_fixtures.py` against `toolpin`'s screening, fully offline.
+
 ## Quick start
 
 ~~~bash
