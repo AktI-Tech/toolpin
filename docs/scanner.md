@@ -129,7 +129,10 @@ Vectors: [conformance/pinning.json](../conformance/pinning.json).
 Python 3.12/3.13 `ipaddress` semantics on every supported Python, including 3.11: all of
 6to4 (`2002::/16`), documentation `3fff::/20` and NAT64 local-use `64:ff9b:1::/48` are
 blocked; `2001:20::/28` and `2001:30::/28` are allowed; IPv4-mapped addresses are judged by
-their embedded IPv4 address.
+their embedded IPv4 address. NAT64 well-known (`64:ff9b::/96`), SIIT / IPv4-translated
+(`::ffff:0:0:0/96`) and deprecated IPv4-compatible (`::/96`) addresses are also judged by
+their embedded IPv4 address, so a non-public embedded IPv4 is blocked and a public one is
+allowed. The same check backs the opt-in `resolve_dns` host check.
 
 Every rule's OWASP, OpenCRE, ASVS 4.0.3 and CWE references are listed in
 [owasp-mapping.md](owasp-mapping.md) (`toolpin owasp`).

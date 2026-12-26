@@ -3,7 +3,14 @@ import socket
 import pytest
 
 import toolpin.policy as policy_module
-from toolpin.policy import Policy, PolicyError, parse_rate, path_allowed, url_host_allowed
+from toolpin.policy import (
+    Policy,
+    PolicyError,
+    parse_rate,
+    path_allowed,
+    url_host_allowed,
+    url_host_resolves_public,
+)
 
 
 def pol(**tools):
@@ -265,3 +272,25 @@ def test_resolve_dns_changes_policy_digest_only_when_enabled():
 
     assert policy_sha256(_dns_policy(None)) == policy_sha256(_dns_policy(False))
     assert policy_sha256(_dns_policy(None)) != policy_sha256(_dns_policy(True))
+
+
+def test_resolve_dns_rejects_ipv6_forms_embedding_non_public_ipv4(monkeypatch):
+    """Issue #38: opt-in resolve_dns uses validate_ip, so embedded forms are covered."""
+    calls = []
+    resolver = _fake_resolver(
+        {
+            "nat64.example.org": ["64:ff9b::169.254.169.254"],
+            "siit.example.org": ["::ffff:0:127.0.0.1"],
+            "compat.example.org": ["::10.0.0.1"],
+            "nat64pub.example.org": ["64:ff9b::8.8.8.8"],
+        },
+        calls,
+    )
+    monkeypatch.setattr(policy_module.socket, "getaddrinfo", resolver)
+    p = _dns_policy()
+    for host in ("nat64.example.org", "siit.example.org", "compat.example.org"):
+        d = p.check_call("http_get", {"url": f"https://{host}/"})
+        assert not d.allowed and d.findings[0].rule == "policy.arg_host", host
+    assert p.check_call("http_get", {"url": "https://nat64pub.example.org/"}).allowed
+    assert url_host_resolves_public("https://nat64.example.org/", resolver) is False
+    assert url_host_resolves_public("https://nat64pub.example.org/", resolver) is True
