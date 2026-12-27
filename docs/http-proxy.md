@@ -67,6 +67,37 @@ such clients must connect. `--require-origin` only checks that an `Origin` heade
 present and allowed; it is not authentication, so keep the proxy bound to loopback
 (the default) unless you have a separate access-control layer in front of it.
 
+## OAuth `resource_metadata` check
+
+When the upstream answers a `POST` or `GET` request with HTTP `401`, `toolpin http` reads
+every `resource_metadata` URL in the `WWW-Authenticate` headers and checks each one with
+`validate_upstream_url` (`src/toolpin/http_proxy.py`). The URL must be `http` or `https` and
+must not contain userinfo. By default, known metadata hostnames, `localhost`, and IP literals
+in private, loopback, link-local or other non-public ranges are rejected, including
+IPv4-mapped, 6to4, Teredo, NAT64, SIIT and IPv4-compatible IPv6 forms.
+
+If any URL fails, toolpin records an `http_request` audit event with
+`http.oauth_metadata_denied` and returns HTTP `502` with a `[toolpin]` JSON-RPC error
+(`-32603`) and no `WWW-Authenticate` header. This check is on by default.
+`--allow-private-upstream` relaxes the private-address, localhost and metadata-host checks
+for these URLs as well.
+
+### Limits
+
+- **No DNS resolution.** Hostnames in `resource_metadata` URLs are not DNS-resolved.
+  Unlike the upstream connection itself, this check only looks at the URL's scheme, literal
+  IP addresses and known hostnames. A public-looking hostname that resolves to a private or
+  metadata address passes, and DNS rebinding is not detected.
+- **First hop only.** The client fetches the metadata, authorization-server metadata,
+  registration and token endpoints directly from third-party hosts and follows redirects
+  itself, outside toolpin. Clients can also discover OAuth metadata through well-known URLs
+  without a `resource_metadata` parameter. Only `401` responses to `POST` and `GET` are
+  checked; other status codes and `DELETE` responses are not. Full OAuth egress protection
+  requires a client-side guard or a general outbound egress proxy in front of the client.
+- **Safe challenges are unchanged.** If every advertised URL passes, or there is no
+  `resource_metadata` parameter, the response keeps its existing behavior: `toolpin http`
+  does not forward `WWW-Authenticate` to the client.
+
 ## Supported MCP Streamable HTTP operations
 
 * `POST` — JSON-RPC requests (returns `application/json` or screened `text/event-stream`),
