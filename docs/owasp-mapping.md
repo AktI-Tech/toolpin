@@ -62,8 +62,14 @@ Generated from src/toolpin/owasp.py (run `toolpin owasp`). IDs checked against t
 | `http.header_mismatch` | MCP07 (Insufficient Authentication & Authorization), MCP01 (Token Mismanagement & Secret Exposure), MCP08 (Lack of Audit and Telemetry) |
 | `http.token_stripped` | MCP01 (Token Mismanagement & Secret Exposure), MCP07 (Insufficient Authentication & Authorization), ASI03 (Identity and Privilege Abuse) |
 | `http.ssrf_blocked` | MCP05 (Command Injection & Execution), MCP07 (Insufficient Authentication & Authorization), ASI02 (Tool Misuse and Exploitation) |
+| `http.oauth_metadata_denied` | MCP05 (Command Injection & Execution), MCP07 (Insufficient Authentication & Authorization), ASI02 (Tool Misuse and Exploitation) |
 | `http.oversized` | MCP08 (Lack of Audit and Telemetry), ASI08 (Cascading Failures), LLM10 (Unbounded Consumption) |
 | `http.malformed_sse` | MCP08 (Lack of Audit and Telemetry), MCP06 (Prompt Injection via Contextual Payloads) |
+| `screen.ui_resource` | MCP03 (Tool Poisoning), MCP06 (Prompt Injection via Contextual Payloads), ASI01 (Agent Goal Hijack), LLM05 (Improper Output Handling) |
+| `screen.ui_focus_hijack` | MCP06 (Prompt Injection via Contextual Payloads), ASI01 (Agent Goal Hijack), ASI09 (Human-Agent Trust Exploitation), LLM05 (Improper Output Handling) |
+| `screen.ui_dynamic_code` | MCP06 (Prompt Injection via Contextual Payloads), ASI05 (Unexpected Code Execution (RCE)), LLM05 (Improper Output Handling) |
+| `screen.ui_storage_access` | MCP01 (Token Mismanagement & Secret Exposure), MCP10 (Context Injection & Over-Sharing), LLM02 (Sensitive Information Disclosure), LLM05 (Improper Output Handling) |
+| `screen.ui_tool_bridge` | MCP06 (Prompt Injection via Contextual Payloads), MCP10 (Context Injection & Over-Sharing), ASI02 (Tool Misuse and Exploitation), LLM02 (Sensitive Information Disclosure) |
 | `config` | MCP09 (Shadow MCP Servers), MCP04 (Software Supply Chain Attacks & Dependency Tampering), ASI04 (Agentic Supply Chain Vulnerabilities) |
 | `config.invalid_json` | MCP09 (Shadow MCP Servers), MCP08 (Lack of Audit and Telemetry) |
 | `config.invalid_entry` | MCP09 (Shadow MCP Servers), MCP08 (Lack of Audit and Telemetry) |
@@ -212,6 +218,7 @@ the family.
 | `http.header_mismatch` | [426-842](https://www.opencre.org/cre/426-842) Verify the authenticity of both headers and payload, [541-441](https://www.opencre.org/cre/541-441) Validate HTTP request headers | V5.1.3 | [CWE-345](https://cwe.mitre.org/data/definitions/345.html) Insufficient Verification of Data Authenticity |
 | `http.token_stripped` | [820-421](https://www.opencre.org/cre/820-421) Authenticate HTTP headers added by a trusted proxy or SSO device, [227-045](https://www.opencre.org/cre/227-045) Identify sensitive data and subject it to a policy | V14.5.4 | [CWE-522](https://cwe.mitre.org/data/definitions/522.html) Insufficiently Protected Credentials |
 | `http.ssrf_blocked` | [028-728](https://www.opencre.org/cre/028-728) SSRF protection, [657-084](https://www.opencre.org/cre/657-084) (SSRF) When depending on internal server input, use validation sanitization and whitelisting, [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V5.2.6, V12.6.1 | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
+| `http.oauth_metadata_denied` | [028-728](https://www.opencre.org/cre/028-728) SSRF protection, [657-084](https://www.opencre.org/cre/657-084) (SSRF) When depending on internal server input, use validation sanitization and whitelisting, [814-322](https://www.opencre.org/cre/814-322) Whitelist data sources and sinks | V5.2.6, V12.6.1 | [CWE-918](https://cwe.mitre.org/data/definitions/918.html) Server-Side Request Forgery |
 | `http.oversized` | [660-052](https://www.opencre.org/cre/660-052) Validate max input/file sizes | V12.1.1 | [CWE-770](https://cwe.mitre.org/data/definitions/770.html) Allocation of Resources Without Limits or Throttling |
 | `http.malformed_sse` | [146-706](https://www.opencre.org/cre/146-706) Enforce JSON schema before processing | V13.2.2, V5.1.3 | [CWE-20](https://cwe.mitre.org/data/definitions/20.html) Improper Input Validation |
 | `config` | [715-223](https://www.opencre.org/cre/715-223) Ensure trusted origin of third party resources | V10.3.2, V14.2.4 | [CWE-829](https://cwe.mitre.org/data/definitions/829.html) Inclusion of Functionality from Untrusted Control Sphere |

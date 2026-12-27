@@ -1010,6 +1010,20 @@
         "CWE-918"
       ]
     },
+    "http.oauth_metadata_denied": {
+      "opencre": [
+        "028-728",
+        "657-084",
+        "814-322"
+      ],
+      "asvs": [
+        "V5.2.6",
+        "V12.6.1"
+      ],
+      "cwe": [
+        "CWE-918"
+      ]
+    },
     "http.oversized": {
       "opencre": [
         "660-052"

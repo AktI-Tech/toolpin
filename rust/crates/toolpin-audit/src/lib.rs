@@ -15,7 +15,7 @@ use toolpin_canonical::{canonical_json, sha256_hex_bytes};
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 /// Audit event names listed in `schemas/audit-record.v1.schema.json`.
-pub const EVENTS: [&str; 30] = [
+pub const EVENTS: [&str; 31] = [
     "session_start",
     "session_end",
     "initialize",
@@ -33,6 +33,7 @@ pub const EVENTS: [&str; 30] = [
     "error_screened",
     "catalog_screened",
     "catalog_pinning",
+    "ui_app_screened",
     "catalog_access_blocked",
     "server_identity",
     "server_request",
