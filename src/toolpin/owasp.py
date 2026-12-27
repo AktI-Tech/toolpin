@@ -125,8 +125,15 @@ RULE_MAP: dict[str, tuple[str, ...]] = {
     "http.header_mismatch": ("MCP07", "MCP01", "MCP08"),
     "http.token_stripped": ("MCP01", "MCP07", "ASI03"),
     "http.ssrf_blocked": ("MCP05", "MCP07", "ASI02"),
+    "http.oauth_metadata_denied": ("MCP05", "MCP07", "ASI02"),
     "http.oversized": ("MCP08", "ASI08", "LLM10"),
     "http.malformed_sse": ("MCP08", "MCP06"),
+    # MCP App UI (ui:// / HTML/JS resources) delivered to a host iframe
+    "screen.ui_resource": ("MCP03", "MCP06", "ASI01", "LLM05"),
+    "screen.ui_focus_hijack": ("MCP06", "ASI01", "ASI09", "LLM05"),
+    "screen.ui_dynamic_code": ("MCP06", "ASI05", "LLM05"),
+    "screen.ui_storage_access": ("MCP01", "MCP10", "LLM02", "LLM05"),
+    "screen.ui_tool_bridge": ("MCP06", "MCP10", "ASI02", "LLM02"),
     # Stage 4: static MCP client-config scanner, server-entry pins, live Host/Origin probes
     "config": ("MCP09", "MCP04", "ASI04"),
     "config.invalid_json": ("MCP09", "MCP08"),

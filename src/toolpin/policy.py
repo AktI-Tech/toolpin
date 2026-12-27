@@ -30,6 +30,7 @@ CONFIRM_METHODS = ("elicit", "refuse")
 TAINT_MODES = ("off", "confirm", "deny")
 TAINT_SOURCES = ("results", "errors", "notifications", "server_requests", "descriptions")
 PIN_MODES = ("block", "flag", "off")
+UI_APP_MODES = ("flag", "block", "off")
 CROSS_SERVER_MODES = ("off", "flag", "confirm", "deny")
 TRUST_TIERS = ("trusted", "internal", "untrusted")
 NEW_RESOURCE_MODES = ("allow", "flag", "block")
@@ -183,6 +184,10 @@ class Policy:
     pin_new_resources: str = "allow"
     # Changed server instructions: flag (report, forward) | block (withhold, send a notice) | off.
     pin_instructions: str = "flag"
+    # MCP App UI delivery (ui:// resources, HTML/JS resources/read payloads): flag (audit and
+    # warn, forward) | block (deny resources/read of UI resources with a JSON-RPC error and
+    # hide UI resources from lists) | off.
+    screen_ui_apps: str = "flag"
     warnings: list[str] = field(default_factory=list)
     # Stage 4 cross-server flow control (only active with a shared session state).
     # mode None = not set: proxies sharing session state default to "confirm".
@@ -382,6 +387,7 @@ class Policy:
             pin_resources=_mode(pin.get("resources"), "block"),
             pin_new_resources=_mode(pin.get("new_resources"), "allow"),
             pin_instructions=_mode(pin.get("instructions"), "flag"),
+            screen_ui_apps=_mode(scr.get("ui_apps"), "flag"),
             cross_server_mode=cross_mode,
             cross_server_trust=cross_trust,
             cross_server_servers=dict(cross_servers),
@@ -400,6 +406,8 @@ class Policy:
                 raise PolicyError(f"{key.replace('_', '.', 1)} must be one of {allowed}")
         if pol.screen_arguments not in ("off", "flag", "block"):
             raise PolicyError("screening.arguments must be one of ('off', 'flag', 'block')")
+        if pol.screen_ui_apps not in UI_APP_MODES:
+            raise PolicyError(f"screening.ui_apps must be one of {UI_APP_MODES}")
         for key in ("annotation_destructive", "annotation_open_world"):
             if getattr(pol, key) not in ANNOTATION_MODES:
                 raise PolicyError(f"annotations values must be one of {ANNOTATION_MODES}")

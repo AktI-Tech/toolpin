@@ -119,6 +119,22 @@
             }
           ]
         },
+        "ui_apps": {
+          "description": "MCP App UI delivery (ui:// resources and HTML/JS resources/read payloads): flag (default; audit and warn), block (deny UI resources/read with a JSON-RPC error and hide UI resources from lists) or off",
+          "anyOf": [
+            {
+              "enum": [
+                "flag",
+                "block",
+                "off"
+              ]
+            },
+            {
+              "const": false,
+              "description": "YAML 1.1 reads an unquoted 'off' as false; accepted as 'off'"
+            }
+          ]
+        },
         "strip_invisible": {
           "type": "boolean"
         },

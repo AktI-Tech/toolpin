@@ -60,6 +60,7 @@ from toolpin.stage4cli import (
     cmd_sandbox,
     run_advisory_check,
 )
+from toolpin.uiapps import scan_declarations
 
 DEFAULT_LOCK = "toolpin.lock"
 
@@ -674,7 +675,7 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
         args.classifier_model,
         args.classifier_threshold,
     )
-    _info, instructions, tools = _load_tools(args, command)
+    _info, instructions, tools, catalog = _load_all(args, command)
     scr = Screener(classifier=clf)
     fs = []
     if instructions:
@@ -697,6 +698,8 @@ def cmd_scan(args: argparse.Namespace, command: list[str]) -> int:
                     tool=name,
                 )
             )
+    # MCP App UI declarations (ui://, HTML/JS MIME types, _meta.ui) in tools and resources.
+    fs += scan_declarations(tools, catalog)
     if getattr(args, "advisory_bundle", None) or getattr(args, "verify_canary", False):
         from toolpin import advisory
 

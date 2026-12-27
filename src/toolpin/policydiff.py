@@ -60,6 +60,7 @@ def effective_policy(pol: Policy) -> dict[str, Any]:
             "results": pol.screen_results,
             "server_requests": pol.screen_server_requests,
             "arguments": pol.screen_arguments,
+            "ui_apps": pol.screen_ui_apps,
             "strip_invisible": pol.strip_invisible,
             "defang_exfil_links": pol.defang_exfil_links,
             "allowed_image_hosts": list(pol.allowed_image_hosts),

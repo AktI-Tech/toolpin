@@ -160,6 +160,7 @@
                     "error_screened",
                     "catalog_screened",
                     "catalog_pinning",
+                    "ui_app_screened",
                     "catalog_access_blocked",
                     "server_identity",
                     "server_request",

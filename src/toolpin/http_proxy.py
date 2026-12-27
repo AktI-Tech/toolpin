@@ -791,6 +791,115 @@ def resolve_and_validate(
     return chosen, None
 
 
+# ------------------------------------------------- OAuth resource_metadata (#45)
+_AUTH_TOKEN_SEP = set(' \t,()<>@;:\\"/[]?={}')
+
+
+def _auth_tokens(value: str) -> list[tuple[str, str | None]]:
+    """Split a WWW-Authenticate value into (name, value-or-None) items.
+
+    A bare token (scheme or challenge name) has value None; ``name=value`` items carry the
+    decoded value (quoted-string escapes removed). Malformed input ends the scan early.
+    """
+    items: list[tuple[str, str | None]] = []
+    i, n = 0, len(value)
+    while i < n:
+        while i < n and value[i] in " \t,":
+            i += 1
+        if i >= n:
+            break
+        start = i
+        while i < n and value[i] not in _AUTH_TOKEN_SEP:
+            i += 1
+        if i == start:
+            i += 1  # unexpected separator character: skip it
+            continue
+        name = value[start:i]
+        j = i
+        while j < n and value[j] in " \t":
+            j += 1
+        if j >= n or value[j] != "=":
+            items.append((name, None))
+            continue
+        j += 1
+        while j < n and value[j] in " \t":
+            j += 1
+        if j < n and value[j] == '"':
+            j += 1
+            buf: list[str] = []
+            closed = False
+            while j < n:
+                c = value[j]
+                if c == "\\" and j + 1 < n:
+                    buf.append(value[j + 1])
+                    j += 2
+                    continue
+                if c == '"':
+                    closed = True
+                    j += 1
+                    break
+                buf.append(c)
+                j += 1
+            items.append((name, "".join(buf)))
+            i = j if closed else n
+            continue
+        start = j
+        while j < n and value[j] not in " \t,":
+            j += 1
+        items.append((name, value[start:j]))
+        i = j
+    return items
+
+
+def resource_metadata_urls(values: list[str]) -> list[str]:
+    """Every ``resource_metadata`` auth-param value in WWW-Authenticate header values."""
+    out: list[str] = []
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        for name, val in _auth_tokens(value):
+            if val is not None and name.lower() == "resource_metadata":
+                out.append(val.strip())
+    return out
+
+
+def check_oauth_metadata(
+    status: int, values: list[str], allow_private: bool = False
+) -> list[Finding]:
+    """Findings for resource_metadata URLs on an upstream 401 that fail SSRF validation.
+
+    Each advertised URL is checked with ``validate_upstream_url``: only http/https, no
+    userinfo, and (unless ``allow_private``) no metadata hostnames, localhost, or IP
+    literals in private, loopback, link-local or other non-public ranges, including
+    IPv4-mapped, 6to4, Teredo, NAT64, SIIT and IPv4-compatible IPv6 forms. Hostnames are
+    not resolved here. Only the first hop is visible: later OAuth discovery, token and
+    redirect requests go from the client straight to third-party hosts.
+    """
+    if status != 401:
+        return []
+    findings: list[Finding] = []
+    for url in resource_metadata_urls(values):
+        _parsed, err = validate_upstream_url(url, allow_private=allow_private)
+        if err is None and not url:
+            err = "resource_metadata URL is empty"
+        if err is not None:
+            try:
+                host = urlsplit(url).hostname or ""
+            except ValueError:
+                host = ""
+            findings.append(
+                Finding(
+                    "http.oauth_metadata_denied",
+                    "high",
+                    f"upstream 401 WWW-Authenticate resource_metadata URL"
+                    f"{f' for host {host!r}' if host else ''} rejected: {err}",
+                    location="http",
+                    evidence=host[:120],
+                )
+            )
+    return findings
+
+
 class _PinnedHTTPConnection(http.client.HTTPConnection):
     """HTTPConnection that connects directly to a pre-validated IP (no second DNS lookup)."""
 
@@ -835,6 +944,8 @@ class UpstreamResponse:
     headers: dict[str, str]
     response: http.client.HTTPResponse
     conn: http.client.HTTPConnection
+    # Every WWW-Authenticate value (a dict keeps only the last repeated header).
+    www_authenticate: list[str] = dataclasses.field(default_factory=list)
 
     def close(self) -> None:
         try:
@@ -925,7 +1036,8 @@ class UpstreamClient:
                 conn.close()
                 raise
 
-            resp_headers = {k: v for k, v in resp.getheaders()}
+            raw_resp_headers = resp.getheaders()
+            resp_headers = {k: v for k, v in raw_resp_headers}
             if resp.status in _REDIRECT_STATUSES:
                 loc = _header_get(resp_headers, "Location")
                 resp.close()
@@ -957,6 +1069,9 @@ class UpstreamClient:
                 headers=resp_headers,
                 response=resp,
                 conn=conn,
+                www_authenticate=[
+                    v for k, v in raw_resp_headers if k.lower() == "www-authenticate"
+                ],
             )
 
         raise SSRFBlockedError("too many upstream redirects")
@@ -1797,6 +1912,32 @@ class HttpProxyServer:
                 with self._session_lock:
                     self._last_session_id = up_sid
 
+            oauth_findings = check_oauth_metadata(
+                up.status, up.www_authenticate, self.cfg.allow_private_upstream
+            )
+            if oauth_findings:
+                self.relay._event(
+                    "http_request",
+                    [*(strip_findings or []), *oauth_findings],
+                    method="POST",
+                    path=handler.path,
+                    status=502,
+                    decision="deny",
+                )
+                rid = msg.get("id") if isinstance(msg.get("id"), (str, int)) else None
+                self._send_json(
+                    handler,
+                    502,
+                    _rpc_error(
+                        rid,
+                        -32603,
+                        f"{NOTICE} upstream 401 withheld: "
+                        + "; ".join(f.message for f in oauth_findings),
+                    ),
+                    extra_headers=extra,
+                )
+                return
+
             if is_notification or up.status == 202:
                 self.relay._event(
                     "http_request",
@@ -1935,6 +2076,30 @@ class HttpProxyServer:
             ctype = (_header_get(up.headers, "Content-Type") or "").lower()
             if up.status == 200 and "text/event-stream" in ctype:
                 self._stream_sse_to_client(handler, up, extra, strip_findings)
+                return
+            oauth_findings = check_oauth_metadata(
+                up.status, up.www_authenticate, self.cfg.allow_private_upstream
+            )
+            if oauth_findings:
+                self.relay._event(
+                    "http_request",
+                    [*(strip_findings or []), *oauth_findings],
+                    method="GET",
+                    path=handler.path,
+                    status=502,
+                    decision="deny",
+                )
+                self._send_json(
+                    handler,
+                    502,
+                    _rpc_error(
+                        None,
+                        -32603,
+                        f"{NOTICE} upstream 401 withheld: "
+                        + "; ".join(f.message for f in oauth_findings),
+                    ),
+                    extra_headers=extra,
+                )
                 return
             self.relay._event(
                 "http_request",

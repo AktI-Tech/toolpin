@@ -366,6 +366,11 @@ REFERENCES: dict[str, Ref] = {
     "http.header_mismatch": (("426-842", "541-441"), ("V5.1.3",), ("CWE-345",)),
     "http.token_stripped": (("820-421", "227-045"), ("V14.5.4",), ("CWE-522",)),
     "http.ssrf_blocked": (("028-728", "657-084", "814-322"), ("V5.2.6", "V12.6.1"), ("CWE-918",)),
+    "http.oauth_metadata_denied": (
+        ("028-728", "657-084", "814-322"),
+        ("V5.2.6", "V12.6.1"),
+        ("CWE-918",),
+    ),
     "http.oversized": (("660-052",), ("V12.1.1",), ("CWE-770",)),
     "http.malformed_sse": (("146-706",), ("V13.2.2", "V5.1.3"), ("CWE-20",)),
     # Stage 4: static MCP client-config scanner, server-entry pins, live Host/Origin probes

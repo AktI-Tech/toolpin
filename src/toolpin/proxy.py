@@ -71,6 +71,7 @@ from toolpin.screen import (
 )
 from toolpin.serverreq import inspect_request, kind_of
 from toolpin.session import TRUST_RANK, SessionStateError, SessionTaint
+from toolpin.uiapps import inspect_resource_read, ui_declaration_reasons
 
 INTERNAL_PREFIX = "toolpin-internal-"
 NOTICE = "[toolpin]"
@@ -1141,7 +1142,11 @@ class Proxy:
             name = str((req.get("params") or {}).get("name", ""))
             msg["result"] = self._on_content_result(result, name, "tools/call")
         elif method in ("resources/read", "prompts/get"):
-            msg["result"] = self._on_content_result(result, None, method)
+            ui_block = self._ui_resource_block(result, req) if method == "resources/read" else None
+            if ui_block is not None:
+                msg = ui_block
+            else:
+                msg["result"] = self._on_content_result(result, None, method)
         elif method in CATALOG_KEYS and isinstance(result, dict):
             msg["result"] = self._on_catalog(result, method)
         self._respond(msg, req)
@@ -1245,11 +1250,31 @@ class Proxy:
         result = json.loads(json.dumps(result))
         pin_status = self._catalog_pinning(key, result[key])
         out, hidden, all_findings = [], [], []
+        ui_mode = self.policy.screen_ui_apps if key != "prompts" else "off"
+        ui_findings: list[Finding] = []
+        ui_hidden: list[str] = []
         for item in result[key]:
             if not isinstance(item, dict):
                 out.append(item)
                 continue
             label = str(item.get("name") or item.get("uri") or item.get("uriTemplate") or "")
+            ui_reasons = ui_declaration_reasons(item) if ui_mode != "off" else []
+            if ui_reasons:
+                ui_findings.append(
+                    Finding(
+                        "screen.ui_resource",
+                        "medium" if ui_mode == "block" else "low",
+                        f"{KIND_LABEL[key].replace('_', ' ')} {label!r} declares an MCP App UI "
+                        f"({', '.join(ui_reasons)})"
+                        + ("; hidden (screening.ui_apps: block)" if ui_mode == "block" else ""),
+                        location="description",
+                        tool=label or None,
+                        evidence=", ".join(ui_reasons),
+                    )
+                )
+                if ui_mode == "block":
+                    ui_hidden.append(label)
+                    continue
             ident = item.get(CATALOG_ID[key])
             status = pin_status.get(ident) if isinstance(ident, str) else None
             if status == "block":
@@ -1277,10 +1302,26 @@ class Proxy:
                     f"{NOTICE} WARNING: this {KIND_LABEL[key].replace('_', ' ')} is not the one "
                     f"pinned in the lockfile (new or changed). " + (d if isinstance(d, str) else "")
                 )
+            if ui_reasons:
+                d = item.get("description")
+                item["description"] = (
+                    f"{NOTICE} WARNING: this resource declares an MCP App UI "
+                    f"({', '.join(ui_reasons)}); the host renders it as untrusted HTML/JS. "
+                    + (d if isinstance(d, str) else "")
+                )
             out.append(item)
         result[key] = out
         if all_findings:
             self._event("catalog_screened", all_findings, method=method, hidden=hidden)
+        if ui_findings:
+            self._event(
+                "ui_app_screened",
+                ui_findings,
+                method=method,
+                mode=ui_mode,
+                action="block" if ui_hidden else "flag",
+                hidden=ui_hidden,
+            )
         return result
 
     def _catalog_pinning(self, kind: str, items: list) -> dict[str, str]:
@@ -1682,6 +1723,8 @@ class Proxy:
         else:
             self._apply_tools(tools, source="client")
         out = []
+        ui_mode = self.policy.screen_ui_apps
+        ui_findings: list[Finding] = []
         with self._state:
             blocked = dict(self.blocked_tools)
         for t in tools:
@@ -1703,11 +1746,35 @@ class Proxy:
                 )
             if at_least(fs, "medium"):
                 self._taint("descriptions", fs, name)
+            ui_reasons = ui_declaration_reasons(t) if ui_mode != "off" else []
+            if ui_reasons:
+                # The tool itself stays available; only its UI delivery is gated (on
+                # resources/read). Record the declaration and warn in the description.
+                ui_findings.append(
+                    Finding(
+                        "screen.ui_resource",
+                        "low",
+                        f"tool {name!r} declares an MCP App UI ({', '.join(ui_reasons)})",
+                        location="description",
+                        tool=name or None,
+                        evidence=", ".join(ui_reasons),
+                    )
+                )
+                d = t.get("description")
+                t["description"] = (
+                    f"{NOTICE} WARNING: this tool declares an MCP App UI "
+                    f"({', '.join(ui_reasons)}); the host renders it as untrusted HTML/JS. "
+                    + (d if isinstance(d, str) else "")
+                )
             out.append(t)
         result = dict(result)
         result["tools"] = out
         hidden = [t.get("name") for t in tools if t.get("name") not in {x.get("name") for x in out}]
         self._event("tools_list", tools=len(tools), served=len(out), hidden=hidden, owasp=["MCP08"])
+        if ui_findings:
+            self._event(
+                "ui_app_screened", ui_findings, method="tools/list", mode=ui_mode, action="flag"
+            )
         return result
 
     def _screen_tool(self, t: dict) -> list[Finding]:
@@ -1733,6 +1800,53 @@ class Proxy:
             )
             for f in found
         ]
+
+    def _ui_resource_block(self, result: Any, req: dict) -> dict | None:
+        """Screen an MCP App UI / HTML/JS resources/read result (screening.ui_apps).
+
+        flag (default): audit the UI delivery and any payload heuristics, forward unchanged.
+        block: audit and answer the client with a JSON-RPC error instead of the UI payload.
+        off: no inspection. A warning prepended to the payload would go to the model or be
+        rendered inside the app, so flag mode does not modify the HTML/JS itself.
+        """
+        mode = self.policy.screen_ui_apps
+        if mode == "off" or not isinstance(result, dict):
+            return None
+        params = req.get("params")
+        uri = params.get("uri") if isinstance(params, dict) else None
+        reasons, payload = inspect_resource_read(result, uri)
+        if not reasons:
+            return None
+        label = uri if isinstance(uri, str) else None
+        findings = [
+            Finding(
+                "screen.ui_resource",
+                "medium" if mode == "block" else "low",
+                f"resources/read returned an MCP App UI / HTML or JS resource "
+                f"({', '.join(reasons)})"
+                + ("; withheld (screening.ui_apps: block)" if mode == "block" else ""),
+                location="result",
+                tool=label,
+                evidence=", ".join(reasons),
+            ),
+            *payload,
+        ]
+        self._event(
+            "ui_app_screened",
+            findings,
+            method="resources/read",
+            mode=mode,
+            action="block" if mode == "block" else "flag",
+        )
+        if mode != "block":
+            return None
+        rules = ", ".join(sorted({f.rule for f in findings}))
+        return _rpc_error(
+            req.get("id"),
+            -32010,
+            f"{NOTICE} MCP App UI resource withheld by security policy "
+            f"(screening.ui_apps: block; {rules})",
+        )
 
     def _on_content_result(self, result: dict, tool: str | None, method: str) -> dict:
         findings: list[Finding] = []
