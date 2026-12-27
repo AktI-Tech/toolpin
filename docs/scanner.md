@@ -111,6 +111,59 @@ other targets, except cloud metadata hostnames and link-local addresses. Targets
 resolved once and connected to by IP. Vectors: `probe_cases` in
 [conformance/http-proxy.json](../conformance/http-proxy.json).
 
+## MCP App UI resources
+
+`toolpin run` and `toolpin http` use the same relay checks for MCP App UI resources
+(`src/toolpin/uiapps.py`, `src/toolpin/proxy.py`). A tool, resource or resource template is
+treated as UI when it uses a `ui://` URI, declares an HTML, XHTML or JavaScript MIME type,
+or carries `_meta.ui` or `_meta["ui/resourceUri"]`. The policy key `screening.ui_apps`
+controls the relay:
+
+```yaml
+screening:
+  ui_apps: block   # flag (default) | block | off
+```
+
+| Mode | Behavior |
+|---|---|
+| `flag` (default) | Prepends a `[toolpin] WARNING` to the descriptions of UI declarations in `tools/list`, `resources/list` and `resources/templates/list`, and records `ui_app_screened` audit events. UI content is still delivered. |
+| `block` | Hides UI resources and resource templates from `resources/list` and `resources/templates/list`, and rejects every recognized UI `resources/read` response with JSON-RPC error `-32010`, whether or not a payload pattern matched. A tool that declares a UI stays available, with the warning in its description; only delivery of its UI is gated. |
+| `off` | Disables these UI-specific relay checks. Other screening and redaction still apply. |
+
+On `resources/read`, the relay records `screen.ui_resource` and runs static checks on text
+content and base64 `blob` content:
+
+| Rule | What it flags |
+|---|---|
+| `screen.ui_focus_hijack` | A `.focus()` call together with `setInterval`, `setTimeout` or `requestAnimationFrame`, or three or more `.focus()` calls |
+| `screen.ui_dynamic_code` | `eval` or the `Function` constructor (`new Function` and similar calls) |
+| `screen.ui_storage_access` | `document.cookie`, `localStorage` or `sessionStorage` |
+| `screen.ui_tool_bridge` | `tools/call` together with `fetch`, `XMLHttpRequest`, `sendBeacon` or `WebSocket` |
+
+Server scans with `toolpin scan -- <server command>` or `toolpin scan --from-json FILE`
+report each UI declaration in tools, resources and resource templates as a low-severity
+`screen.ui_resource` finding. This scan check does not depend on `screening.ui_apps`.
+With `--tools-only`, only tool declarations are listed. Client-config scans
+(`--config`, `--dir`, `--discover`) do not perform this check.
+
+### Limits
+
+- **Static heuristics only.** HTML/JS payload checks match text patterns. Obfuscated
+  JavaScript can evade them, and benign apps can also match. The relay recognizes UI content
+  only by the URI, MIME type and metadata above; it does not run these UI checks on HTML
+  returned by `tools/call`. A base64 `blob` whose encoded length exceeds 8 MiB is not
+  decoded for these payload checks. Runtime iframe sandboxing and focus isolation remain
+  the responsibility of the client or browser host.
+- **Scanner checks declarations only.** `toolpin scan` reports UI declarations
+  (`_meta.ui`, `ui://` and HTML/JS MIME types) and does not call `resources/read`, so it
+  does not inspect payload contents.
+- **Warnings are not browser alerts.** In `flag` mode, the `[toolpin] WARNING` prepended to
+  tool and resource descriptions goes to the model or client; toolpin does not show a
+  browser UI alert. The UI check does not add a warning to the `resources/read` payload
+  itself: payload findings are recorded only in the audit log, and the UI is still
+  delivered. Use `screening.ui_apps: block` to withhold UI resources and return a JSON-RPC
+  error that the client can show directly.
+
 ## Approved definition snapshots and diffs
 
 `toolpin lock` and `toolpin approve` store a redacted `definition` snapshot per tool (name,
